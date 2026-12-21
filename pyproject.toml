@@ -1,6 +1,6 @@
 [project]
 name = "acli-py"
-version = "0.3.1"
+version = "0.4.0"
 description = "One command line for every Atlassian product: Jira, Confluence, Bitbucket, Trello and more, with a TUI, a shell, and a dry-run mode for every change."
 readme = "README.md"
 license = "MIT"
