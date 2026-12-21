@@ -28,6 +28,7 @@ from acli_py.presentation.cli.common import (
     plural,
     run_many,
 )
+from acli_py.presentation.cli.products.session import connect_api
 from acli_py.presentation.output import Column
 
 SHOWN_KEYS = 4
@@ -55,12 +56,12 @@ def log(
 ) -> None:
     """List the changes you made, newest first, with the ids `acli-py undo` takes.
 
-    Every command and bulk run that changed Jira is kept in the audit log (dry runs aren't).
+    Every command and bulk run that changed something is kept in the audit log (dry runs aren't).
 
     [dim]acli-py log
     acli-py undo 12[/]
     """
-    found = connect().send(ListChanges(limit_of(limit, all_pages)))
+    found = connect_api().send(ListChanges(limit_of(limit, all_pages)))
     output.emit(
         found.to_json(),
         [

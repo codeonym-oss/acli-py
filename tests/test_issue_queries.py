@@ -192,47 +192,47 @@ def test_changelog_entries_read_from_jira():
 
 
 def test_search_formats_lines_for_pipes(site):
-    out = ok("issue", "search", "-p", "DEMO", "--format", r"{key}\t{status}")
+    out = ok("jira", "issue", "search", "-p", "DEMO", "--format", r"{key}\t{status}")
     assert out.splitlines() == ["DEMO-1\tTo Do", "DEMO-2\tTo Do", "DEMO-3\tIn Progress"]
-    result, out = run_cli("issue", "search", "-p", "DEMO", "--format", "{key}", "--json")
+    result, out = run_cli("jira", "issue", "search", "-p", "DEMO", "--format", "{key}", "--json")
     assert result.exit_code == 1
     assert "choose one of --format" in out
 
 
 def test_search_fields_shape_json_and_csv(site):
-    data = json.loads(ok("issue", "search", "-p", "DEMO", "--fields", "status,customfield_10016",
+    data = json.loads(ok("jira", "issue", "search", "-p", "DEMO", "--fields", "status,customfield_10016",
                          "--json"))  # fmt: skip
     assert data[0] == {"key": "DEMO-1", "status": {"name": "To Do", "category": "new"},
                        "customfield_10016": 3}  # fmt: skip
-    rows = list(csv.reader(ok("issue", "search", "-p", "DEMO", "--fields", "labels",
+    rows = list(csv.reader(ok("jira", "issue", "search", "-p", "DEMO", "--fields", "labels",
                               "--csv").splitlines()))  # fmt: skip
     assert rows[:2] == [["Key", "Labels"], ["DEMO-1", "web"]]
-    assert ok("issue", "search", "-p", "DEMO", "--output", "keys").split() == [
+    assert ok("jira", "issue", "search", "-p", "DEMO", "--output", "keys").split() == [
         "DEMO-1", "DEMO-2", "DEMO-3",
     ]  # fmt: skip
 
 
 def test_count_takes_the_search_options(site):
-    assert ok("issue", "count", "-p", "DEMO").strip() == "3"
-    data = json.loads(ok("issue", "count", "-p", "DEMO", "--assignee", "@me", "--json"))
+    assert ok("jira", "issue", "count", "-p", "DEMO").strip() == "3"
+    data = json.loads(ok("jira", "issue", "count", "-p", "DEMO", "--assignee", "@me", "--json"))
     assert data == {"jql": 'project = "DEMO" AND assignee = currentUser() ORDER BY updated DESC',
                     "count": 1}  # fmt: skip
 
 
 def test_history_shows_who_changed_what(site):
-    ok("issue", "transition", "DEMO-2", "--to", "Done", "-y")
-    out = ok("issue", "history", "DEMO-1")
+    ok("jira", "issue", "transition", "DEMO-2", "--to", "Done", "-y")
+    out = ok("jira", "issue", "history", "DEMO-1")
     assert "Bob Jensen" in out
     assert "In Progress" in out
-    data = json.loads(ok("issue", "history", "DEMO-2", "--field", "status", "--json"))
+    data = json.loads(ok("jira", "issue", "history", "DEMO-2", "--field", "status", "--json"))
     assert [(r["from"], r["to"]) for r in data] == [("To Do", "Done")]
     assert data[0]["author"]["accountId"] == fake_jira.ALICE["accountId"]
-    assert "No changes to DEMO-3." in ok("issue", "history", "demo-3")
+    assert "No changes to DEMO-3." in ok("jira", "issue", "history", "demo-3")
 
 
 def test_sprint_issues_take_fields_and_format(site):
-    assert ok("sprint", "issues", "7", "--format", "{key} {type}").splitlines() == [
+    assert ok("jira", "sprint", "issues", "7", "--format", "{key} {type}").splitlines() == [
         "DEMO-1 Bug", "DEMO-3 Story",
     ]  # fmt: skip
-    data = json.loads(ok("board", "backlog", "1", "--fields", "summary", "--json"))
+    data = json.loads(ok("jira", "board", "backlog", "1", "--fields", "summary", "--json"))
     assert all(set(row) == {"key", "summary"} for row in data)

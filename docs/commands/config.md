@@ -28,7 +28,7 @@ acli-py config set NAME VALUE [OPTIONS]
 
 | Option | Default | Description |
 |---|---|---|
-| `NAME` | required | One of: project, issue-type, board, editor. |
+| `NAME` | required | One of: project, issue-type, board, editor, space, workspace, repo, trello-board, service-desk, org-id, statuspage-id, scim-directory-id, automation-product. |
 | `VALUE` | required | The value. |
 
 
@@ -42,7 +42,7 @@ acli-py config unset NAME [OPTIONS]
 
 | Option | Default | Description |
 |---|---|---|
-| `NAME` | required | One of: project, issue-type, board, editor. |
+| `NAME` | required | One of: project, issue-type, board, editor, space, workspace, repo, trello-board, service-desk, org-id, statuspage-id, scim-directory-id, automation-product. |
 
 
 ## `acli-py config path`

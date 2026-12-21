@@ -10,7 +10,7 @@ import json
 from dataclasses import dataclass, field
 from typing import Any
 
-# Keys `acli-py issue create --from-json/--from-csv` understands; anything else is a field name.
+# Keys `acli-py jira issue create --from-json/--from-csv` understands; the rest are field names.
 KNOWN_KEYS = {
     "project": "project",
     "projectkey": "project",

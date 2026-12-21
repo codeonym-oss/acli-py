@@ -82,9 +82,17 @@ def save_token(name: str, token: str) -> str:
 
 
 def load_token(name: str, backend: str) -> str | None:
-    """Return the stored token (or ACLI_PY_API_TOKEN), or None when there is none."""
-    if env := os.environ.get("ACLI_PY_API_TOKEN"):
-        return env
+    """Return a site account's token (or ACLI_PY_API_TOKEN), or None when there is none."""
+    return os.environ.get("ACLI_PY_API_TOKEN") or stored_token(name, backend)
+
+
+def product_token_name(product: str) -> str:
+    """Return the name a product's own key is stored under, beside the accounts' email@host."""
+    return f"product:{product}"
+
+
+def stored_token(name: str, backend: str) -> str | None:
+    """Return the token stored under `name`, or None when there is none."""
     if backend == KEYRING:
         try:
             import keyring

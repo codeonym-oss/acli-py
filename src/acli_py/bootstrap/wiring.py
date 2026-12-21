@@ -26,9 +26,10 @@ from acli_py.application.ports import (
     IssueReader,
     IssueSearch,
     IssueStore,
+    Operations,
     People,
     Projects,
-    RawApi,
+    RestApi,
     SiteFields,
     SiteLists,
     Sprints,
@@ -37,6 +38,7 @@ from acli_py.application.ports import (
     Worklogs,
 )
 from acli_py.domain.jql.catalog import Catalog
+from acli_py.infrastructure.atlassian.operations import CatalogFiles
 from acli_py.infrastructure.audit import AuditFile
 from acli_py.infrastructure.jira.agile import JiraBoards, JiraSprints
 from acli_py.infrastructure.jira.catalog import JiraCatalog
@@ -49,13 +51,13 @@ from acli_py.infrastructure.jira.parts import JiraAttachments, JiraComments, Jir
 from acli_py.infrastructure.jira.projects import (
     JiraPeople,
     JiraProjects,
-    JiraRawApi,
     JiraSiteLists,
 )
 from acli_py.infrastructure.jira.workflow import JiraWorkflow
 from acli_py.infrastructure.storage import History, Views
 
 if TYPE_CHECKING:
+    from acli_py.infrastructure.atlassian.client import Atlassian
     from acli_py.infrastructure.jira.site import Site
 
 T = TypeVar("T")
@@ -96,7 +98,6 @@ class SiteResolver:
             SiteFields: JiraFields(site.client),
             Dashboards: JiraDashboards(site.client),
             SiteLists: JiraSiteLists(site.client),
-            RawApi: JiraRawApi(site.client),
         }
 
     def resolve(self, cls: type[T], /) -> T:
@@ -137,6 +138,44 @@ def build_bus(
     # The subscribers work on this bus's cache, audit trail and screens.
     resolver.provided.update({QueryCache: bus.cache, AuditTrail: bus.trail, Screens: bus.listeners})
     return bus
+
+
+class ApiResolver:
+    """Hands the handlers what works in every product: REST operations, and the audit log."""
+
+    def __init__(self, atlassian: Atlassian, audit: AuditLog) -> None:
+        self.provided: dict[type, object] = {
+            RestApi: atlassian,
+            Operations: CatalogFiles(),
+            AuditLog: audit,
+        }
+
+    def resolve(self, cls: type[T], /) -> T:
+        """Return what is provided for `cls`, else a new `cls()`."""
+        if cls in self.provided:
+            return self.provided[cls]  # type: ignore[return-value]
+        return cls()
+
+
+def build_api_bus(
+    atlassian: Atlassian, *, confirmer: Confirmer | None = None, assume_yes: bool = False
+) -> Bus:
+    """Return a bus for every product's REST operations, asking and auditing as `build_bus` does.
+
+    Its use cases are the ones over `RestApi` and `Operations`; Jira's own need a Jira site.
+    """
+    audit = AuditFile()
+    resolver = ApiResolver(atlassian, audit)
+    mediator = Mediator(resolver=resolver)
+    mediator.scan(commands, queries, events)
+    bus = Bus(mediator, atlassian, audit, confirmer=confirmer, assume_yes=assume_yes)
+    resolver.provided.update({QueryCache: bus.cache, AuditTrail: bus.trail, Screens: bus.listeners})
+    return bus
+
+
+def operations() -> Operations:
+    """Return the catalog of REST operations, for building commands and help from it."""
+    return CatalogFiles()
 
 
 def build_catalog(site: Site) -> Catalog:

@@ -21,7 +21,8 @@ from acli_py.domain.jql.catalog import (
     FunctionRef,
     Value,
 )
-from acli_py.infrastructure.jira.client import API, JiraError
+from acli_py.infrastructure.http import HttpError
+from acli_py.infrastructure.jira.client import API
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -57,7 +58,7 @@ class JiraCatalog:
                 return hit[1]
         try:
             value = load()
-        except (JiraError, ValueError, KeyError, TypeError, AttributeError):
+        except (HttpError, ValueError, KeyError, TypeError, AttributeError):
             return fallback
         with self._lock:
             self._cache[key] = (now, value)

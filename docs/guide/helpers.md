@@ -7,9 +7,9 @@ as the rest of `acli-py`, and prints a table for people or `--output json`, `jso
 ## Standup
 
 ```sh
-acli-py standup
-acli-py standup --since 2026-09-28
-acli-py standup --output markdown | pbcopy
+acli-py jira standup
+acli-py jira standup --since 2026-09-28
+acli-py jira standup --output markdown | pbcopy
 ```
 
 `standup` lists the issues you changed since the last working day (Friday, on a Monday), then
@@ -20,9 +20,9 @@ picks the columns, as for `issue search`. `--output jsonl` prints one issue per 
 ## Sprint report
 
 ```sh
-acli-py sprint report            # the active sprint on your default board
-acli-py sprint report --board 7
-acli-py sprint report 42 --output markdown
+acli-py jira sprint report            # the active sprint on your default board
+acli-py jira sprint report --board 7
+acli-py jira sprint report 42 --output markdown
 ```
 
 The report shows the sprint, its dates and goal, how many of its issues are done, then its
@@ -32,8 +32,8 @@ first. `--json` has everything; `--output jsonl` prints one line per assignee.
 ## Branches and commit messages
 
 ```sh
-git switch -c "$(acli-py git branch DEMO-1)"       # fix/DEMO-1-login-fails-on-safari
-git commit -m "$(acli-py git commit-msg DEMO-1)"   # fix: login fails on Safari (DEMO-1)
+git switch -c "$(acli-py jira git branch DEMO-1)"       # fix/DEMO-1-login-fails-on-safari
+git commit -m "$(acli-py jira git commit-msg DEMO-1)"   # fix: login fails on Safari (DEMO-1)
 ```
 
 Bugs (and other defect types) become `fix`, everything else `feat`. `git branch --prefix

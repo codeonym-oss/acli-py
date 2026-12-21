@@ -66,20 +66,20 @@ def test_standup_lists_what_i_changed_and_what_is_next(site):
     site.changed("DEMO-2", fake_jira.ALICE, ("priority", "Medium", "High"),
                  at="2026-10-01T09:00:00.000+0200")  # fmt: skip
     site.changed("DEMO-3", fake_jira.ALICE, ("labels", "", "x"), at="2026-09-01T09:00:00.000+0200")
-    data = json.loads(ok("standup", "--since", "2026-09-30", "--json"))
+    data = json.loads(ok("jira", "standup", "--since", "2026-09-30", "--json"))
     assert data["since"] == "2026-09-30"
     assert [i["key"] for i in data["changed"]] == ["DEMO-2"]
     assert [i["key"] for i in data["next"]] == ["DEMO-1", "OPS-1"]
     assert list(data["next"][0]) == ["key", "status", "priority", "summary"]
-    lines = ok("standup", "--since", "2026-09-30", "--output", "jsonl").splitlines()
+    lines = ok("jira", "standup", "--since", "2026-09-30", "--output", "jsonl").splitlines()
     assert [(row["list"], row["key"]) for row in map(json.loads, lines)] == [
         ("changed", "DEMO-2"), ("next", "DEMO-1"), ("next", "OPS-1"),
     ]  # fmt: skip
-    markdown = ok("standup", "--since", "2026-09-30", "--output", "markdown")
+    markdown = ok("jira", "standup", "--since", "2026-09-30", "--output", "markdown")
     assert "## Changed since Wed 2026-09-30" in markdown
     assert "| DEMO-2 | To Do | Medium | Write release notes |" in markdown
-    assert "Next" in ok("standup")
-    result, out = run_cli("standup", "--since", "yesterday")
+    assert "Next" in ok("jira", "standup")
+    result, out = run_cli("jira", "standup", "--since", "yesterday")
     assert result.exit_code == 1
     assert "not a date" in out
 
@@ -90,7 +90,7 @@ def test_standup_lists_what_i_changed_and_what_is_next(site):
 def test_sprint_report_counts_by_status_and_assignee(site):
     site.issues["DEMO-2"]["sprint"] = 7
     site.issues["DEMO-2"]["fields"]["status"] = fake_jira.STATUSES["10001"]
-    data = json.loads(ok("sprint", "report", "--board", "1", "--json"))
+    data = json.loads(ok("jira", "sprint", "report", "--board", "1", "--json"))
     assert (data["sprint"]["name"], data["issues"], data["done"]) == ("Sprint 7", 3, 0.333)
     assert data["byStatus"] == [
         {"category": "To Do", "status": "To Do", "issues": 1},
@@ -100,32 +100,32 @@ def test_sprint_report_counts_by_status_and_assignee(site):
     assert {r["assignee"]: r["counts"]["Done"] for r in data["byAssignee"]} == {
         "Alice Martin": 0, "Bob Jensen": 1, "Unassigned": 0,
     }  # fmt: skip
-    out = ok("sprint", "report", "7")
+    out = ok("jira", "sprint", "report", "7")
     assert "Sprint 7 (active, 2026-09-21 → 2026-10-05): 1 of 3 done, 33%" in out
     assert "Goal: Ship login" in out
-    markdown = ok("sprint", "report", "7", "--output", "markdown")
+    markdown = ok("jira", "sprint", "report", "7", "--output", "markdown")
     assert "| Assignee | To Do | In Progress | Done |" in markdown
-    assert len(ok("sprint", "report", "7", "--output", "jsonl").splitlines()) == 3
+    assert len(ok("jira", "sprint", "report", "7", "--output", "jsonl").splitlines()) == 3
 
 
 def test_sprint_report_needs_an_active_sprint(site):
     site.sprints["7"]["state"] = "closed"
-    result, out = run_cli("sprint", "report", "--board", "1")
+    result, out = run_cli("jira", "sprint", "report", "--board", "1")
     assert result.exit_code == 1
     assert "Board 1 has no active sprint." in out
-    assert "The sprint has no issues." in ok("sprint", "report", "8")
+    assert "The sprint has no issues." in ok("jira", "sprint", "report", "8")
 
 
 # ── git ──────────────────────────────────────────────────────────────────────
 
 
 def test_git_names_for_an_issue(site):
-    assert ok("git", "branch", "demo-1") == "fix/DEMO-1-login-fails-on-safari\n"
-    assert ok("git", "branch", "DEMO-2", "--prefix", "docs/") == (
+    assert ok("jira", "git", "branch", "demo-1") == "fix/DEMO-1-login-fails-on-safari\n"
+    assert ok("jira", "git", "branch", "DEMO-2", "--prefix", "docs/") == (
         "docs/DEMO-2-write-release-notes\n"
     )
-    assert ok("git", "commit-msg", "DEMO-2") == "feat: write release notes (DEMO-2)\n"
-    assert json.loads(ok("git", "branch", "DEMO-1", "--output", "jsonl")) == {
+    assert ok("jira", "git", "commit-msg", "DEMO-2") == "feat: write release notes (DEMO-2)\n"
+    assert json.loads(ok("jira", "git", "branch", "DEMO-1", "--output", "jsonl")) == {
         "key": "DEMO-1",
         "branch": "fix/DEMO-1-login-fails-on-safari",
         "commit": "fix: login fails on Safari (DEMO-1)",
@@ -137,7 +137,7 @@ def test_git_names_for_an_issue(site):
 
 def test_aliases_run_queries_and_command_lines(site):
     ok("alias", "set", "@web", "labels = web")
-    ok("alias", "set", "demo-keys", "issue", "search", "project = DEMO", "--output", "keys")
+    ok("alias", "set", "demo-keys", "jira", "issue", "search", "project = DEMO", "--output", "keys")
     assert ok("@web", "--output", "keys") == "DEMO-1\n"
     assert ok("@demo-keys") == "DEMO-1\nDEMO-2\nDEMO-3\n"
     assert ok("@demo-keys", "--limit", "1") == "DEMO-1\n"

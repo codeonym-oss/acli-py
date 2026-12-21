@@ -1,7 +1,7 @@
 [project]
 name = "acli-py"
 version = "0.3.1"
-description = "A friendly Jira Cloud command line: create, edit, move and delete issues, projects, boards, sprints, filters and fields, with a dry-run mode for every change."
+description = "One command line for every Atlassian product: Jira, Confluence, Bitbucket, Trello and more, with a TUI, a shell, and a dry-run mode for every change."
 readme = "README.md"
 license = "MIT"
 license-files = ["LICENSE"]
@@ -15,9 +15,12 @@ dependencies = [
     "requests>=2.31",
     "rich>=13",
     "textual>=8.2",
-    "typer>=0.12",
+    "typer>=0.20",
 ]
-keywords = ["jira", "atlassian", "acli", "cli", "issues", "sprints", "dry-run"]
+keywords = [
+    "jira", "confluence", "bitbucket", "trello", "statuspage", "atlassian", "acli", "cli", "tui",
+    "ai-agents", "dry-run",
+]
 classifiers = [
     "Development Status :: 3 - Alpha",
     "Environment :: Console",

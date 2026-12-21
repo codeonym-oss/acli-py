@@ -23,8 +23,8 @@ acli-py alias list [OPTIONS]
 
 Save a query, or a whole command line, under a name.
 
-A value starting with a command (`issue`, `sprint`…) is a command line; anything else is a
-query for `issue search`, which the TUI also shows as a view.
+A value starting with a command (`jira`, `confluence`…) is a command line; anything else is a
+query for `jira issue search`, which the TUI also shows as a view.
 
 ```text
 acli-py alias set NAME VALUE [OPTIONS]
@@ -32,7 +32,7 @@ acli-py alias set NAME VALUE [OPTIONS]
 
 ```sh
 acli-py alias set mine '@me is:open sort:-priority'
-acli-py alias set board-7 sprint report --board 7
+acli-py alias set board-7 jira sprint report --board 7
 acli-py @mine --fields key,due
 ```
 

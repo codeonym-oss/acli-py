@@ -47,24 +47,26 @@ def test_keys_in_says_what_is_wrong():
 
 def test_a_dash_reads_issues_from_stdin(site):
     piped = '{"key": "DEMO-1"}\n{"key": "DEMO-2"}\n'
-    result, out = run_cli("issue", "transition", "-", "--to", "Done", "-y", input=piped)
+    result, out = run_cli("jira", "issue", "transition", "-", "--to", "Done", "-y", input=piped)
     assert result.exit_code == 0, out
     assert "2 of 2 moved." in out
     assert site.issues["DEMO-2"]["fields"]["status"]["name"] == "Done"
 
 
 def test_an_empty_pipe_picks_nothing(site):
-    result, out = run_cli("issue", "transition", "-", "--to", "Done", "-y", input="")
+    result, out = run_cli("jira", "issue", "transition", "-", "--to", "Done", "-y", input="")
     assert result.exit_code == 0, out
     assert "No issues match; nothing to move." in out
-    result, out = run_cli("issue", "transition", "--to", "Done", "-y")
+    result, out = run_cli("jira", "issue", "transition", "--to", "Done", "-y")
     assert result.exit_code == 1
     assert "'-' for stdin" in out
 
 
 def test_filter_owner_reads_ids_from_stdin(site):
     piped = json.dumps({"id": "10100", "name": "My open work"}) + "\n"
-    result, out = run_cli("filter", "owner", "-", "--to", "bob@example.com", "-y", input=piped)
+    result, out = run_cli(
+        "jira", "filter", "owner", "-", "--to", "bob@example.com", "-y", input=piped
+    )
     assert result.exit_code == 0, out
     assert site.filters["10100"]["owner"] == fake_jira.BOB
 
@@ -73,12 +75,12 @@ def test_filter_owner_reads_ids_from_stdin(site):
 
 
 def test_output_keys_and_jsonl_print_one_per_line(site):
-    result, out = run_cli("issue", "search", "project = DEMO", "--output", "keys")
+    result, out = run_cli("jira", "issue", "search", "project = DEMO", "--output", "keys")
     assert result.exit_code == 0, out
     assert out.splitlines() == ["DEMO-1", "DEMO-2", "DEMO-3"]
-    result, out = run_cli("issue", "search", "project = DEMO", "--output", "jsonl")
+    result, out = run_cli("jira", "issue", "search", "project = DEMO", "--output", "jsonl")
     assert [json.loads(line)["key"] for line in out.splitlines()] == ["DEMO-1", "DEMO-2", "DEMO-3"]
-    result, out = run_cli("project", "list", "--output", "keys")
+    result, out = run_cli("jira", "project", "list", "--output", "keys")
     assert "DEMO" in out.splitlines()
 
 
@@ -137,7 +139,9 @@ def test_asks_on_the_terminal_when_stdin_is_a_pipe(monkeypatch):
 def test_a_piped_command_asks_on_the_terminal(site, monkeypatch):
     tty = FakeTty("yes\n")
     monkeypatch.setattr(terminal, "open_tty", tty)
-    result, out = run_cli("issue", "transition", "-", "--to", "Done", input="DEMO-1\nDEMO-3\n")
+    result, out = run_cli(
+        "jira", "issue", "transition", "-", "--to", "Done", input="DEMO-1\nDEMO-3\n"
+    )
     assert result.exit_code == 0, out
     assert tty.asked == "Move 2 issues (DEMO-1, DEMO-3) to Done? [y/N]: "
     assert "Login fails on Safari" in out  # the preview, shown before asking
@@ -170,7 +174,7 @@ def test_a_broken_pipe_exits_quietly(site, monkeypatch):
         raise BrokenPipeError(32, "Broken pipe")
 
     monkeypatch.setattr(output, "emit", gone)
-    result, out = run_cli("issue", "search", "project = DEMO", "--output", "keys")
+    result, out = run_cli("jira", "issue", "search", "project = DEMO", "--output", "keys")
     assert result.exit_code == common.EXIT_BROKEN_PIPE
     assert out == ""
 
@@ -217,9 +221,9 @@ def pipeline(env: dict, first: list[str], second: list[str], **options) -> tuple
 
 
 def test_search_keys_piped_into_transition(shell_env, jira):
-    first = acli("issue", "search", "project = DEMO", "--output", "keys")
+    first = acli("jira", "issue", "search", "project = DEMO", "--output", "keys")
     up, down, out = pipeline(
-        shell_env, first, acli("issue", "transition", "-", "--to", "Done", "-y")
+        shell_env, first, acli("jira", "issue", "transition", "-", "--to", "Done", "-y")
     )
     assert (up, down) == (0, 0), out
     assert "3 of 3 moved." in out
@@ -228,9 +232,9 @@ def test_search_keys_piped_into_transition(shell_env, jira):
 
 
 def test_search_jsonl_piped_into_transition(shell_env, jira):
-    first = acli("issue", "search", "key in (DEMO-1)", "--output", "jsonl")
+    first = acli("jira", "issue", "search", "key in (DEMO-1)", "--output", "jsonl")
     up, down, out = pipeline(
-        shell_env, first, acli("issue", "transition", "-", "--to", "In Progress", "-y")
+        shell_env, first, acli("jira", "issue", "transition", "-", "--to", "In Progress", "-y")
     )
     assert (up, down) == (0, 0), out
     assert "DEMO-1 moved to In Progress" in out
@@ -238,8 +242,8 @@ def test_search_jsonl_piped_into_transition(shell_env, jira):
 
 @posix_only
 def test_mid_pipe_without_a_terminal_needs_yes(shell_env, jira):
-    first = acli("issue", "search", "project = DEMO", "--output", "keys")
-    second = acli("issue", "transition", "-", "--to", "Done")
+    first = acli("jira", "issue", "search", "project = DEMO", "--output", "keys")
+    second = acli("jira", "issue", "transition", "-", "--to", "Done")
     # A new session has no controlling terminal: nobody to ask.
     _, down, out = pipeline(shell_env, first, second, start_new_session=True)
     assert down == common.EXIT_ABORTED, out
@@ -250,7 +254,7 @@ def test_mid_pipe_without_a_terminal_needs_yes(shell_env, jira):
 @posix_only
 def test_a_reader_that_stops_early_is_not_an_error(shell_env):
     process = subprocess.Popen(
-        acli("issue", "search", "project = DEMO", "--output", "jsonl"),
+        acli("jira", "issue", "search", "project = DEMO", "--output", "jsonl"),
         stdout=subprocess.PIPE, stderr=subprocess.PIPE, env=shell_env,
     )  # fmt: skip
     assert process.stdout is not None and process.stderr is not None  # noqa: PT018

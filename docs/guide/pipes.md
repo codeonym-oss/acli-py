@@ -4,8 +4,8 @@
 them.
 
 ```sh
-acli-py issue search '@me is:open #web' --output keys | acli-py issue transition - --to Done
-acli-py issue search 'is:overdue' --output jsonl | acli-py issue edit - --priority High
+acli-py jira issue search '@me is:open #web' --output keys | acli-py jira issue transition - --to Done
+acli-py jira issue search 'is:overdue' --output jsonl | acli-py jira issue edit - --priority High
 ```
 
 ## Reading issues from stdin
@@ -45,7 +45,7 @@ Issue lists (`issue search`, `sprint issues`, `board backlog`) take `--fields` t
 columns, in every output. Each JSON row has one member per column, `key` always first:
 
 ```sh
-acli-py issue search '@me is:open' --fields status,due,customfield_10016 --json
+acli-py jira issue search '@me is:open' --fields status,due,customfield_10016 --json
 # [{"key": "DEMO-1", "status": {"name": "To Do", "category": "new"}, "due": "2026-10-01", …}]
 ```
 
@@ -57,12 +57,12 @@ and `description`. Any other name is a field id, printed as Jira sends it.
 takes a Python format spec. `\t` is a tab and `\n` a newline:
 
 ```sh
-acli-py issue search '@me is:open' --format '{key:<10} {status:<12} {summary}'
-acli-py sprint issues 7 --format '{key}\t{assignee}' | sort -k2
+acli-py jira issue search '@me is:open' --format '{key:<10} {status:<12} {summary}'
+acli-py jira sprint issues 7 --format '{key}\t{assignee}' | sort -k2
 ```
 
-`acli-py issue count` takes the same query and options as `issue search`, and prints how many
-issues match. `acli-py issue history KEY` lists who changed which field, when, from what to
+`acli-py jira issue count` takes the same query and options as `issue search`, and prints how many
+issues match. `acli-py jira issue history KEY` lists who changed which field, when, from what to
 what (`--field status` for one field).
 
 ## Asking mid-pipe
@@ -75,7 +75,7 @@ A command that reads its issues from stdin can't read your answer from stdin as 
   changing anything, unless you pass `--yes`.
 
 ```console
-$ acli-py issue search 'p:DEMO s:review' --output keys | acli-py issue transition - --to Done
+$ acli-py jira issue search 'p:DEMO s:review' --output keys | acli-py jira issue transition - --to Done
 Issue   Summary                Now     After
 DEMO-1  Login fails on Safari  Review  →  Done
 DEMO-3  Speed up search        Review  →  Done
@@ -94,53 +94,53 @@ and no "Broken pipe" error, and exits 141, the way shell tools stopped by `SIGPI
 Move everything you have in review to Done:
 
 ```sh
-acli-py issue search '@me s:review' --output keys | acli-py issue transition - --to Done
+acli-py jira issue search '@me s:review' --output keys | acli-py jira issue transition - --to Done
 ```
 
 Raise the priority of overdue issues, checking the plan first:
 
 ```sh
-acli-py issue search 'is:overdue' --output jsonl | acli-py issue edit - --priority High --dry-run
+acli-py jira issue search 'is:overdue' --output jsonl | acli-py jira issue edit - --priority High --dry-run
 ```
 
 Hand your open issues in one project to someone else:
 
 ```sh
-acli-py issue search '@me is:open p:DEMO' --output keys | acli-py issue assign - --to bob@example.com
+acli-py jira issue search '@me is:open p:DEMO' --output keys | acli-py jira issue assign - --to bob@example.com
 ```
 
 Put this sprint's leftovers into the next sprint:
 
 ```sh
-acli-py sprint issues 7 --output keys | acli-py sprint add 8 -
+acli-py jira sprint issues 7 --output keys | acli-py jira sprint add 8 -
 ```
 
 Keep a list of issues, and act on it later:
 
 ```sh
-acli-py issue search 'label = legacy' --output keys > legacy.txt
-acli-py issue edit --from-file legacy.txt --remove-label legacy
+acli-py jira issue search 'label = legacy' --output keys > legacy.txt
+acli-py jira issue edit --from-file legacy.txt --remove-label legacy
 ```
 
 Filter the JSON with `jq` before acting on it:
 
 ```sh
-acli-py issue search 'p:DEMO' --fields priority --output jsonl \
+acli-py jira issue search 'p:DEMO' --fields priority --output jsonl \
   | jq -c 'select(.priority == "Lowest")' \
-  | acli-py issue transition - --to "Won't Do" --continue-on-error
+  | acli-py jira issue transition - --to "Won't Do" --continue-on-error
 ```
 
 Combine piped issues with keys typed on the command line:
 
 ```sh
-acli-py issue search '#web is:open' --output keys | acli-py issue assign - DEMO-42 --to @me
+acli-py jira issue search '#web is:open' --output keys | acli-py jira issue assign - DEMO-42 --to @me
 ```
 
 Log the same time on every issue a search finds, or link each one to an epic's blocker:
 
 ```sh
-acli-py issue search 'sprint:open assignee:me' --output keys | acli-py issue worklog add - -t 15m -y
-acli-py issue link add --jql 'labels = login' "is blocked by" DEMO-7
+acli-py jira issue search 'sprint:open assignee:me' --output keys | acli-py jira issue worklog add - -t 15m -y
+acli-py jira issue link add --jql 'labels = login' "is blocked by" DEMO-7
 ```
 
 `issue link list KEY --output keys` prints the linked issues, ready for the next command.
@@ -148,8 +148,8 @@ acli-py issue link add --jql 'labels = login' "is blocked by" DEMO-7
 In scripts, where there is no terminal to ask on, pass `--yes`:
 
 ```sh
-acli-py issue search 'status = Resolved AND updated < -30d' --output keys \
-  | acli-py issue transition - --to Closed --yes
+acli-py jira issue search 'status = Resolved AND updated < -30d' --output keys \
+  | acli-py jira issue transition - --to Closed --yes
 ```
 
 `issue comment add` can take its issues from stdin, or its body (`--body -`), but not both.

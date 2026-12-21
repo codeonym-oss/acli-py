@@ -1,6 +1,6 @@
 """The terminal to ask questions on, even in the middle of a pipe.
 
-`acli-py issue search … --output keys | acli-py issue transition - --to Done` reads its
+`acli-py jira issue search … --output keys | acli-py jira issue transition - --to Done` reads its
 issues from stdin, so its question can't be answered there: it is asked on the controlling
 terminal instead (`/dev/tty`, or the console on Windows). With no terminal at all (cron, CI)
 there is nobody to ask, and commands refuse to change anything without `--yes`.

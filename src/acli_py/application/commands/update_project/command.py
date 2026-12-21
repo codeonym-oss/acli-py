@@ -19,7 +19,7 @@ class UpdateProject(Command[Changed]):
     def __post_init__(self) -> None:
         """Refuse a change that changes nothing."""
         if self.spec.empty:
-            raise ValueError("Nothing to change. See acli-py project update --help.")
+            raise ValueError("Nothing to change. See acli-py jira project update --help.")
 
     def change(self) -> Change:
         """Return what this command changes: 'Update project DEMO'."""

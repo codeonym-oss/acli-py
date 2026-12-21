@@ -12,12 +12,23 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
-from acli_py.bootstrap import build_bus, build_catalog
+from textual.widgets import Input
+
+from acli_py.bootstrap import (
+    Account,
+    Config,
+    build_api_bus,
+    build_bus,
+    build_catalog,
+    open_atlassian,
+    operations,
+)
 from acli_py.infrastructure.jira.client import JiraClient
 from acli_py.infrastructure.jira.site import Site
 from acli_py.infrastructure.storage import History, Views
 from acli_py.presentation.tui.app import IssueBrowser
-from tests import fake_jira
+from acli_py.presentation.tui.console import Console
+from tests import fake_atlassian, fake_jira
 
 OUT = Path(__file__).resolve().parent.parent / "docs" / "_static"
 
@@ -33,8 +44,39 @@ async def shoot(app: IssueBrowser) -> None:
         app.save_screenshot(str(OUT / "tui-complete.svg"))
 
 
+async def shoot_console(app: Console) -> None:
+    """Save the console after listing a space's pages."""
+    async with app.run_test(size=(150, 44)) as pilot:
+        await pilot.press("slash", *"pages in space")
+        await pilot.pause(1.0)
+        await app.show_operation(operations().find("confluence/page/get-pages-in-space"))
+        app.query_one("#field-0", Input).value = "7"
+        await pilot.press("ctrl+r")
+        await pilot.pause(1.0)
+        app.save_screenshot(str(OUT / "console.svg"))
+
+
+def console() -> None:
+    """Start the fake products, with a few pages, and take the console's screenshot."""
+    server, fake = fake_atlassian.start()
+    titles = ("Release plan", "Runbook: payments", "On-call handbook", "Meeting notes")
+    fake.answers["GET site/wiki/api/v2/spaces/7/pages"] = {
+        "results": [
+            {"id": str(100 + n), "title": title, "status": "current"}
+            for n, title in enumerate(titles)
+        ]
+    }
+    try:
+        account = Account(url=f"{fake.url}/site", email="alice@example.com")
+        atlassian = open_atlassian(Config(), lambda: (account, "token"))
+        asyncio.run(shoot_console(Console(build_api_bus(atlassian), operations())))
+    finally:
+        server.shutdown()
+
+
 def main() -> None:
     """Start the fake site, fill it with a few issues and take the screenshots."""
+    console()
     server, jira, url = fake_jira.start()
     try:
         jira.add_issue(

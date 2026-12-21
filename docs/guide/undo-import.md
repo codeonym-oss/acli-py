@@ -2,7 +2,7 @@
 
 Every change `acli-py` makes is kept in an audit log (`audit.jsonl` in the config directory,
 one line per command or bulk run). `acli-py log` lists it, `acli-py undo` reverses it, and
-`acli-py issue import` applies a whole file of changes as one run you can undo.
+`acli-py jira issue import` applies a whole file of changes as one run you can undo.
 
 ## The log
 
@@ -41,10 +41,10 @@ In the TUI, the activity log (`L`) undoes the last change with `u`.
 ## Import
 
 ```sh
-acli-py issue export 'p:DEMO is:open' --fields key,summary,priority,labels -o open.csv
+acli-py jira issue export 'p:DEMO is:open' --fields key,summary,priority,labels -o open.csv
 # … edit open.csv …
-acli-py issue import open.csv --dry-run
-acli-py issue import open.csv
+acli-py jira issue import open.csv --dry-run
+acli-py jira issue import open.csv
 ```
 
 `issue import` reads CSV with a header row, JSON (an object, a list), or JSON lines. Each row

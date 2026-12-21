@@ -109,28 +109,30 @@ def test_commands_refuse_changing_nothing():
     ids=lambda c: " ".join(c[:2]) if isinstance(c, list) else "",
 )
 def test_lists_print_keys_for_pipes(site, command, expected):
-    assert ok(*command, "--output", "keys") == expected
+    assert ok("jira", *command, "--output", "keys") == expected
 
 
 def test_views_print_json_from_the_domain(site):
-    project = json.loads(ok("project", "view", "DEMO", "--json"))
+    project = json.loads(ok("jira", "project", "view", "DEMO", "--json"))
     assert (project["key"], project["lead"]["name"]) == ("DEMO", "Alice Martin")
     assert [c["name"] for c in project["components"]] == ["API"]
-    board = json.loads(ok("board", "view", "1", "--json"))
+    board = json.loads(ok("jira", "board", "view", "1", "--json"))
     assert (board["projectKey"], board["columns"]) == ("DEMO", ["To Do", "Done"])
-    sprint = json.loads(ok("sprint", "view", "7", "--json"))
+    sprint = json.loads(ok("jira", "sprint", "view", "7", "--json"))
     assert (sprint["state"], sprint["goal"]) == ("active", "Ship login")
     assert sprint["startDate"].startswith("2026-09-21T09:00:00")
-    saved = json.loads(ok("filter", "view", "10100", "--json"))
+    saved = json.loads(ok("jira", "filter", "view", "10100", "--json"))
     assert (saved["favourite"], saved["owner"]["name"]) == (True, "Alice Martin")
-    assert json.loads(ok("dashboard", "view", "10200", "--json"))["name"] == "Team health"
-    (line,) = ok("sprint", "list", "1", "--state", "future", "--output", "jsonl").splitlines()
+    assert json.loads(ok("jira", "dashboard", "view", "10200", "--json"))["name"] == "Team health"
+    (line,) = ok(
+        "jira", "sprint", "list", "1", "--state", "future", "--output", "jsonl"
+    ).splitlines()
     assert json.loads(line)["name"] == "Sprint 8"
 
 
 def test_a_search_pipes_into_a_sprint_asking_once(site):
-    keys = ok("issue", "search", "project = DEMO", "--output", "keys")
-    out = ok("sprint", "add", "8", "-", "-y", input=keys)
+    keys = ok("jira", "issue", "search", "project = DEMO", "--output", "keys")
+    out = ok("jira", "sprint", "add", "8", "-", "-y", input=keys)
     assert "3 of 3 moved into sprint 8." in out
     assert {site.issues[k]["sprint"] for k in keys.split()} == {8}
     (record,) = audit_lines()
@@ -139,7 +141,7 @@ def test_a_search_pipes_into_a_sprint_asking_once(site):
 
 
 def test_an_unknown_sprint_state_is_refused(site):
-    result, out = run_cli("sprint", "list", "1", "--state", "done")
+    result, out = run_cli("jira", "sprint", "list", "1", "--state", "done")
     assert result.exit_code == 1
     assert "use future, active or closed" in out
 
@@ -148,10 +150,10 @@ def test_an_unknown_sprint_state_is_refused(site):
 
 
 def test_site_changes_keep_what_they_replaced(site):
-    ok("project", "update", "DEMO", "--name", "Demo 2", "--lead", "bob@example.com", "-y")
-    ok("sprint", "update", "8", "--goal", "Polish", "-y")
-    ok("filter", "update", "10100", "--jql", "project = OPS", "-y")
-    ok("filter", "columns", "10100", "--set", "summary", "-y")
+    ok("jira", "project", "update", "DEMO", "--name", "Demo 2", "--lead", "bob@example.com", "-y")
+    ok("jira", "sprint", "update", "8", "--goal", "Polish", "-y")
+    ok("jira", "filter", "update", "10100", "--jql", "project = OPS", "-y")
+    ok("jira", "filter", "columns", "10100", "--set", "summary", "-y")
     project, sprint, saved, columns = audit_lines()
     assert project["changes"] == [{
         "key": "DEMO",
@@ -168,9 +170,9 @@ def test_deleting_several_boards_asks_for_the_count(site, monkeypatch):
     monkeypatch.setattr(common, "interactive", lambda: True)
     asked: list[str] = []
     monkeypatch.setattr(terminal, "answer", lambda q: asked.append(q) or "1")
-    ok("board", "create", "--name", "Spare", "--filter", "10100")
+    ok("jira", "board", "create", "--name", "Spare", "--filter", "10100")
     spare = next(k for k, b in site.boards.items() if b["name"] == "Spare")
-    result, _ = run_cli("board", "delete", "1", spare)
+    result, _ = run_cli("jira", "board", "delete", "1", spare)
     assert result.exit_code == 2
     assert asked == ["Delete 2 boards? This can't be undone. Type 2 to agree"]
     assert spare in site.boards

@@ -1,12 +1,15 @@
 from __future__ import annotations
 
+import os
+
 import pytest
 import typer.testing
 from typer.testing import CliRunner
 
+from acli_py.infrastructure.atlassian import client
 from acli_py.presentation import terminal
 from acli_py.presentation.cli import app
-from tests import fake_jira
+from tests import fake_atlassian, fake_jira
 
 runner = CliRunner()
 
@@ -42,6 +45,9 @@ def isolated_home(tmp_path, monkeypatch):
     """Every test gets its own config directory and the file credential backend."""
     monkeypatch.setenv("ACLI_PY_CONFIG_DIR", str(tmp_path / "config"))
     monkeypatch.setenv("ACLI_PY_CREDENTIAL_BACKEND", "file")
+    for name in list(os.environ):
+        if name.startswith("ACLI_PY_") and name.endswith(("_TOKEN", "_USER")):
+            monkeypatch.delenv(name)
     for name in ("ACLI_PY_API_TOKEN", "ACLI_PY_SITE", "ACLI_PY_EMAIL", "ACLI_PY_DRY_RUN"):
         monkeypatch.delenv(name, raising=False)
     monkeypatch.setenv("COLUMNS", "200")
@@ -68,3 +74,28 @@ def site(fake, jira):
     assert result.exit_code == 0, out
     jira.log.clear()
     return jira
+
+
+@pytest.fixture(scope="session")
+def atlassian_server():
+    server, atlassian = fake_atlassian.start()
+    yield atlassian
+    server.shutdown()
+    server.server_close()
+
+
+@pytest.fixture
+def atlassian(atlassian_server, monkeypatch):
+    """Every other product, with an account and a key for each."""
+    atlassian_server.reset()
+    url = atlassian_server.url
+    for server in client.SERVERS:
+        monkeypatch.setitem(client.SERVERS, server, f"{url}/{server}")
+    monkeypatch.setenv("ACLI_PY_SITE", f"{url}/site")
+    monkeypatch.setenv("ACLI_PY_EMAIL", "ann@example.com")
+    monkeypatch.setenv("ACLI_PY_API_TOKEN", "site-token")
+    monkeypatch.setenv("ACLI_PY_BITBUCKET_USER", "ann@example.com")
+    monkeypatch.setenv("ACLI_PY_TRELLO_USER", "trello-key")
+    for product in ("BITBUCKET", "TRELLO", "STATUSPAGE", "ADMIN", "SCIM"):
+        monkeypatch.setenv(f"ACLI_PY_{product}_TOKEN", f"{product.lower()}-token")
+    return atlassian_server

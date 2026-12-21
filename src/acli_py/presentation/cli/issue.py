@@ -1,4 +1,4 @@
-"""`acli-py issue`: view, search, create, edit, move, assign, watch, clone, archive, delete."""
+"""`acli-py jira issue`: view, search, create, edit, move, assign, watch, clone, archive, delete."""
 
 from __future__ import annotations
 
@@ -156,9 +156,9 @@ def view(
     [bold]--json[/] prints the issue with plain names (status, assignee, links, comments…),
     Markdown text and ISO dates; fields asked for with [bold]--fields[/] are under "fields".
 
-    [dim]acli-py issue view DEMO-12
-    acli-py issue view DEMO-12 --fields customfield_10016 -c 10
-    acli-py issue view DEMO-12 --json | jq -r .status.name[/]
+    [dim]acli-py jira issue view DEMO-12
+    acli-py jira issue view DEMO-12 --fields customfield_10016 -c 10
+    acli-py jira issue view DEMO-12 --json | jq -r .status.name[/]
     """
     session = connect()
     key = key.upper()
@@ -315,11 +315,11 @@ def search(
 ) -> None:
     r"""Find issues with a smart query, JQL, and/or simple options.
 
-    [dim]acli-py issue search '@me is:open #web sort:-priority'
-    acli-py issue search 'p:DEMO s:progress updated:7d "login"'
-    acli-py issue search -p DEMO -a @me --open --fields key,status,due
-    acli-py issue search 'project = DEMO AND sprint in openSprints()' --csv
-    acli-py issue search @me --format '{key}\t{status}\t{summary}'[/]
+    [dim]acli-py jira issue search '@me is:open #web sort:-priority'
+    acli-py jira issue search 'p:DEMO s:progress updated:7d "login"'
+    acli-py jira issue search -p DEMO -a @me --open --fields key,status,due
+    acli-py jira issue search 'project = DEMO AND sprint in openSprints()' --csv
+    acli-py jira issue search @me --format '{key}\t{status}\t{summary}'[/]
     """
     if syntax:
         show_syntax()
@@ -373,8 +373,8 @@ def count(
 ) -> None:
     """Count the issues a search finds (Jira's estimate), with the same query and options.
 
-    [dim]acli-py issue count '@me is:open'
-    acli-py issue count -p DEMO -s 'In Progress' --json[/]
+    [dim]acli-py jira issue count '@me is:open'
+    acli-py jira issue count -p DEMO -s 'In Progress' --json[/]
     """
     session = connect()
     query = compiled_search(
@@ -413,8 +413,8 @@ def history(
 ) -> None:
     """Show who changed what on an issue, and when.
 
-    [dim]acli-py issue history DEMO-12
-    acli-py issue history DEMO-12 --field status --newest-first[/]
+    [dim]acli-py jira issue history DEMO-12
+    acli-py jira issue history DEMO-12 --field status --newest-first[/]
     """
     session = connect()
     view = session.send(GetHistory(key, field or "", newest_first, limit))
@@ -501,9 +501,9 @@ def create(
     new key is kept in the audit log. Exits 0 when all were created, 1 when some failed, 2 when
     nothing ran.
 
-    [dim]acli-py issue create -p DEMO -t Bug -s "Login fails on Safari" -a @me -L web
-    acli-py issue create --from-csv backlog.csv -p DEMO --dry-run
-    cat new.jsonl | acli-py issue create --from-json - -p DEMO -y[/]
+    [dim]acli-py jira issue create -p DEMO -t Bug -s "Login fails on Safari" -a @me -L web
+    acli-py jira issue create --from-csv backlog.csv -p DEMO --dry-run
+    cat new.jsonl | acli-py jira issue create --from-json - -p DEMO -y[/]
     """
     if template:
         output.print_json([TEMPLATE])
@@ -641,8 +641,8 @@ def export(
     Issues are fetched a page at a time and written as they come, so exports of any size
     work. Columns are --fields (as for `issue search`). `issue import` reads the file back.
 
-    [dim]acli-py issue export 'p:DEMO is:open' --fields key,summary,priority,labels -o open.csv
-    acli-py issue export '@me is:open' --as markdown[/]
+    [dim]acli-py jira issue export 'p:DEMO is:open' --fields key,summary,priority,labels -o open.csv
+    acli-py jira issue export '@me is:open' --as markdown[/]
     """
     session = connect()
     query = compiled_search(session, jql, saved_filter=saved_filter)
@@ -698,8 +698,8 @@ def import_(
     one audit record: `acli-py undo` puts the edits back. Exits 0 when every row worked, 1
     when some failed, 2 when nothing ran.
 
-    [dim]acli-py issue export 'p:DEMO is:open' --fields key,summary,priority,labels -o open.csv
-    acli-py issue import open.csv --dry-run[/]
+    [dim]acli-py jira issue export 'p:DEMO is:open' --fields key,summary,priority,labels -o open.csv
+    acli-py jira issue import open.csv --dry-run[/]
     """
     rows = inputs.read_rows(file)
     session = connect(dry_run)
@@ -826,8 +826,8 @@ def edit(
     changes), then asks once; [bold]--yes[/] skips the question. The fields' old values are
     kept in the audit log. Exits 0 when all were edited, 1 when some failed, 2 when nothing ran.
 
-    [dim]acli-py issue edit DEMO-4 -s "New title" --add-label urgent
-    acli-py issue edit --jql 'project = DEMO AND labels = old' --remove-label old -y[/]
+    [dim]acli-py jira issue edit DEMO-4 -s "New title" --add-label urgent
+    acli-py jira issue edit --jql 'project = DEMO AND labels = old' --remove-label old -y[/]
     """
     if template:
         output.print_json(EDIT_TEMPLATE)
@@ -870,7 +870,7 @@ def edit(
     if assignee is not None:
         fields["assignee"] = _assignee(session, assignee)
     if not fields and not update:
-        raise fail("Nothing to change. See [bold]acli-py issue edit --help[/].")
+        raise fail("Nothing to change. See [bold]acli-py jira issue edit --help[/].")
     run_many(
         session,
         [EditIssue(key, fields, update, notify) for key in picked],
@@ -919,8 +919,8 @@ def assign(
     Shows each issue's assignee now and after, then asks once; [bold]--yes[/] skips the
     question. The previous assignees are kept in the audit log.
 
-    [dim]acli-py issue assign DEMO-1 DEMO-2 --to @me
-    acli-py issue assign --jql 'assignee = "old@example.com"' --to new@example.com -y[/]
+    [dim]acli-py jira issue assign DEMO-1 DEMO-2 --to @me
+    acli-py jira issue assign --jql 'assignee = "old@example.com"' --to new@example.com -y[/]
     """
     if bool(to) == unassign:
         raise fail("Give exactly one of [bold]--to USER[/] and [bold]--unassign[/].")
@@ -1002,8 +1002,8 @@ def watch(
 ) -> None:
     """Start watching issues (you, or someone else with [bold]--user[/]).
 
-    [dim]acli-py issue watch DEMO-1 DEMO-2
-    acli-py issue search '#web is:open' --output keys | acli-py issue watch - -u bob@example.com[/]
+    [dim]acli-py jira issue watch DEMO-1 DEMO-2
+    acli-py jira issue search '#web' --output keys | acli-py jira issue watch - -u bob@x.com[/]
     """
     _watch(True, **locals())
 
@@ -1026,7 +1026,7 @@ def unwatch(
 ) -> None:
     """Stop watching issues (you, or someone else with [bold]--user[/]).
 
-    [dim]acli-py issue unwatch --jql 'watcher = currentUser() AND statusCategory = Done' -y[/]
+    [dim]acli-py jira issue unwatch --jql 'watcher = currentUser() AND statusCategory = Done' -y[/]
     """
     _watch(False, **locals())
 
@@ -1070,13 +1070,13 @@ def transition(
     [bold]--continue-on-error[/]. More than 200 issues needs [bold]--force[/]. The run is kept
     in the audit log. Exits 0 when all moved, 1 when some failed, 2 when nothing ran.
 
-    [dim]acli-py issue transition DEMO-1 --to Done -m "Shipped in 2.4"
-    acli-py issue move --jql 's:review sprint:open' --to Done --continue-on-error --yes[/]
+    [dim]acli-py jira issue transition DEMO-1 --to Done -m "Shipped in 2.4"
+    acli-py jira issue move --jql 's:review sprint:open' --to Done --continue-on-error --yes[/]
     """
     if not to:
         raise fail(
             "Say where to: [bold]--to STATUS[/]. List options with "
-            "[bold]acli-py issue transitions KEY[/]."
+            "[bold]acli-py jira issue transitions KEY[/]."
         )
     session = connect(dry_run)
     picked = pick_issues(session, keys, jql, saved_filter, from_file, limit=limit, force=force)
@@ -1148,8 +1148,8 @@ def delete(
     type, status) is kept in the audit log. Exits 0 when all were deleted, 1 when some failed,
     2 when nothing ran.
 
-    [dim]acli-py issue delete DEMO-9
-    acli-py issue search 'labels = spam' --output keys | acli-py issue delete - --yes[/]
+    [dim]acli-py jira issue delete DEMO-9
+    acli-py jira issue search 'labels = spam' --output keys | acli-py jira issue delete - --yes[/]
     """
     session = connect(dry_run)
     picked = pick_issues(session, keys, jql, saved_filter, from_file, limit=limit, force=force)
@@ -1215,7 +1215,7 @@ def archive(
 
     Shows each issue's status, then asks once; [bold]--yes[/] skips the question.
 
-    [dim]acli-py issue archive --jql 'project = DEMO AND resolved < -365d' --yes[/]
+    [dim]acli-py jira issue archive --jql 'project = DEMO AND resolved < -365d' --yes[/]
     """
     _archive(True, **locals())
 
@@ -1276,9 +1276,9 @@ def clone(
     it). With [bold]--to-site[/], copies go to another site you are logged in to, each with a
     web link back to its original. Each copy's key is kept in the audit log.
 
-    [dim]acli-py issue clone DEMO-1 DEMO-2 --prefix "[copy] "
-    acli-py issue clone --jql 'sprint = 7' --to-project OPS
-    acli-py issue clone DEMO-1 --to-site me@other.atlassian.net --to-project NEW[/]
+    [dim]acli-py jira issue clone DEMO-1 DEMO-2 --prefix "[copy] "
+    acli-py jira issue clone --jql 'sprint = 7' --to-project OPS
+    acli-py jira issue clone DEMO-1 --to-site me@other.atlassian.net --to-project NEW[/]
     """
     session = connect(dry_run)
     if to_site and not to_project:

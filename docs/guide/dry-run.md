@@ -3,7 +3,7 @@
 ## Dry run
 
 Every command that changes something takes `--dry-run` (`-n`). You can also put it before the
-command (`acli-py -n issue delete …`), or set `ACLI_PY_DRY_RUN=1` to make a whole shell session
+command (`acli-py -n jira issue delete …`), or set `ACLI_PY_DRY_RUN=1` to make a whole shell session
 read-only.
 
 In a dry run, `acli-py` still **reads** from Jira: it finds the issues your JQL selects, resolves
@@ -11,7 +11,7 @@ people and fields, and looks up transitions. So what it shows is what would real
 does not send any **write**. Instead it prints each request it would have made:
 
 ```console
-$ acli-py issue transition DEMO-1 --to "in progress" -m "On it" --dry-run
+$ acli-py jira issue transition DEMO-1 --to "in progress" -m "On it" --dry-run
 ╭─ DRY RUN POST /rest/api/3/issue/DEMO-1/transitions ─╮
 │ {                                                   │
 │   "transition": {                                   │
@@ -29,7 +29,7 @@ $ acli-py issue transition DEMO-1 --to "in progress" -m "On it" --dry-run
 │ }                                                   │
 ╰─────────────────────────────────────────────────────╯
 ✔ DEMO-1 would move to In Progress
-DRY RUN 1 change planned, nothing was sent to Jira.
+DRY RUN 1 change planned, nothing was sent.
 ```
 
 Rich text (descriptions, comments) is shown as the Markdown you typed, prefixed `ADF:`,

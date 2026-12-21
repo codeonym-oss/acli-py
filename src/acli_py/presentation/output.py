@@ -2,7 +2,7 @@
 
 Results go to stdout; messages, progress, traces and dry-run plans go to stderr, so
 `acli-py … --json | jq` and `acli-py … --csv > file.csv` stay clean, and
-`acli-py issue search … --output keys | acli-py issue transition - …` pipes one command's
+`acli-py jira issue search … --output keys | acli-py jira issue transition - …` pipes one command's
 results into the next.
 """
 

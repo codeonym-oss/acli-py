@@ -7,8 +7,9 @@ from typing import TYPE_CHECKING, Any
 from acli_py.domain.issue import User
 from acli_py.domain.meta import IssueTypeInfo, Named, Profile, StatusInfo
 from acli_py.domain.projects import DEFAULT_TEMPLATE, TEMPLATES, Component, Project, Version
+from acli_py.infrastructure.http import NotFoundError
 from acli_py.infrastructure.jira import resolve
-from acli_py.infrastructure.jira.client import API, NotFoundError
+from acli_py.infrastructure.jira.client import API
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Mapping
@@ -90,21 +91,6 @@ class JiraSiteLists:
         else:
             found = self.client.get(f"{API}/issuetype")
         return [IssueTypeInfo.from_jira(t) for t in found or ()]
-
-
-class JiraRawApi:
-    """Any endpoint, through the client: dry runs and --debug apply as everywhere."""
-
-    def __init__(self, client: JiraClient) -> None:
-        self.client = client
-
-    def request(self, method: str, path: str, params: Mapping[str, Any], body: Any = None) -> Any:
-        """Send the request."""
-        return self.client.request(method, path, params=dict(params), body=body)
-
-    def is_write(self, method: str, path: str) -> bool:
-        """Return whether it changes something."""
-        return self.client.is_write(method, path)
 
 
 class JiraProjects:

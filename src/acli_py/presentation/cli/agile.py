@@ -1,4 +1,4 @@
-"""`acli-py board` and `acli-py sprint`: Jira Software's boards and sprints (the Agile API)."""
+"""`acli-py jira board` and `acli-py jira sprint`: boards and sprints."""
 
 from __future__ import annotations
 
@@ -65,8 +65,8 @@ from acli_py.presentation.output import Column, Format
 board_app = typer.Typer(help="Work with boards.", no_args_is_help=True)
 sprint_app = typer.Typer(help="Plan, start and close sprints.", no_args_is_help=True)
 
-BoardIdArg = Annotated[int, typer.Argument(help="Board id (see `acli-py board list`).")]
-SprintIdArg = Annotated[int, typer.Argument(help="Sprint id (see `acli-py sprint list`).")]
+BoardIdArg = Annotated[int, typer.Argument(help="Board id (see `acli-py jira board list`).")]
+SprintIdArg = Annotated[int, typer.Argument(help="Sprint id (see `acli-py jira sprint list`).")]
 BoardOpt = Annotated[
     int | None,
     typer.Option("--board", "-b", help="Board id (default: `acli-py config set board`)."),
@@ -194,7 +194,7 @@ def board_view(board: BoardIdArg, web: WebOpt = False, as_json: JsonOpt = False)
         ("Name", escape(setup.board.name)),
         ("Type", setup.board.type),
         ("Project", escape(setup.board.location)),
-        ("Filter", f"{setup.filter_id} [dim](acli-py filter view …)[/]"),
+        ("Filter", f"{setup.filter_id} [dim](acli-py jira filter view …)[/]"),
         ("Columns", escape(" → ".join(setup.columns))),
         ("Estimation", escape(setup.estimation)),
     ]
@@ -479,8 +479,8 @@ def sprint_report(
 ) -> None:
     """How a sprint is going: its issues by status and by assignee, and how much is done.
 
-    [dim]acli-py sprint report --board 1
-    acli-py sprint report 7 --output markdown[/]
+    [dim]acli-py jira sprint report --board 1
+    acli-py jira sprint report 7 --output markdown[/]
     """
     session = connect()
     target = None if sprint is not None else board_id(session, board)
@@ -565,8 +565,8 @@ def sprint_add(
 ) -> None:
     """Move issues into a sprint.
 
-    [dim]acli-py sprint add 8 DEMO-1 DEMO-2
-    acli-py issue search 'p:DEMO is:open #web' --output keys | acli-py sprint add 8 -[/]
+    [dim]acli-py jira sprint add 8 DEMO-1 DEMO-2
+    acli-py jira issue search 'p:DEMO is:open #web' --output keys | acli-py jira sprint add 8 -[/]
     """
     session = connect(dry_run)
     picked = pick_issues(session, keys, jql, saved_filter, from_file, limit=limit, force=force)

@@ -187,7 +187,7 @@ def test_preview_marks_issues_it_cannot_find(site, fake):
 
 
 def test_cli_moves_a_query_with_a_summary(site):
-    result, out = run_cli("issue", "transition", "--jql", "p:DEMO", "--to", "Done", "-y")
+    result, out = run_cli("jira", "issue", "transition", "--jql", "p:DEMO", "--to", "Done", "-y")
     assert result.exit_code == 0, out
     assert "3 of 3 moved." in out
     assert all(i["fields"]["status"]["name"] == "Done" for i in site.issues.values()
@@ -196,12 +196,20 @@ def test_cli_moves_a_query_with_a_summary(site):
 
 def test_cli_exit_codes_and_continue_on_error(site):
     result, out = run_cli(
-        "issue", "transition", "DEMO-404", "DEMO-1", "--to", "Done", "-y", "-c", "1"
+        "jira", "issue", "transition", "DEMO-404", "DEMO-1", "--to", "Done", "-y", "-c", "1"
     )
     assert result.exit_code == 1
     assert "0 of 2 moved, 1 failed, 1 not tried." in out
     result, out = run_cli(
-        "issue", "transition", "DEMO-404", "DEMO-1", "--to", "Done", "-y", "--continue-on-error"
+        "jira",
+        "issue",
+        "transition",
+        "DEMO-404",
+        "DEMO-1",
+        "--to",
+        "Done",
+        "-y",
+        "--continue-on-error",
     )
     assert result.exit_code == 1
     assert "1 of 2 moved, 1 failed." in out
@@ -210,7 +218,7 @@ def test_cli_exit_codes_and_continue_on_error(site):
 
 def test_cli_limit_and_json(site):
     result, out = run_cli(
-        "issue", "transition", "--jql", "project = DEMO ORDER BY key", "--to", "Done",
+        "jira", "issue", "transition", "--jql", "project = DEMO ORDER BY key", "--to", "Done",
         "--limit", "2", "-y", "--json",
     )  # fmt: skip
     assert result.exit_code == 0, out
@@ -222,12 +230,12 @@ def test_cli_limit_and_json(site):
 def test_cli_over_the_cap_needs_force(site, monkeypatch):
     monkeypatch.setattr(common, "SAFETY_CAP", 1)
     monkeypatch.setattr("acli_py.application.bulk.SAFETY_CAP", 1)
-    result, out = run_cli("issue", "transition", "DEMO-1", "DEMO-2", "--to", "Done", "-y")
+    result, out = run_cli("jira", "issue", "transition", "DEMO-1", "DEMO-2", "--to", "Done", "-y")
     assert result.exit_code == 2
     assert "2 issues is over the safety cap of 1. Narrow it down, or pass --force" in out
     assert site.writes() == []
     result, out = run_cli(
-        "issue", "transition", "DEMO-1", "DEMO-2", "--to", "Done", "-y", "--force"
+        "jira", "issue", "transition", "DEMO-1", "DEMO-2", "--to", "Done", "-y", "--force"
     )
     assert result.exit_code == 0, out
 
@@ -236,7 +244,7 @@ def test_cli_shows_the_preview_then_asks(site, monkeypatch):
     monkeypatch.setattr(common, "interactive", lambda: True)
     asked: list[str] = []
     monkeypatch.setattr(terminal, "ask", lambda q: asked.append(q) or False)
-    result, out = run_cli("issue", "transition", "DEMO-1", "DEMO-3", "--to", "To Do")
+    result, out = run_cli("jira", "issue", "transition", "DEMO-1", "DEMO-3", "--to", "To Do")
     assert result.exit_code == 2  # declined: nothing ran
     assert asked == ["Move 2 issues (DEMO-1, DEMO-3) to To Do?"]
     for text in ("Issue", "Now", "After", "Login fails on Safari", "Speed up search"):

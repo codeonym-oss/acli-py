@@ -2,6 +2,7 @@
 
 - **Status:** accepted
 - **Date:** 2026-09-30
+- **Extended by:** [ADR 0002](0002-every-product.md), for every product but Jira
 
 ## Context
 
@@ -88,7 +89,7 @@ nothing above them digs through raw dicts.
 3. `infrastructure/jira/issues.py`: `JiraIssues`, the adapter over the REST client.
 4. `application/queries/get_issue/`: `GetIssue` (query), `get_issue` (handler) and
    `IssueView` (view), which renders as a Rich panel, JSON or Markdown.
-5. Front ends send the query: `acli-py issue view` (and so the shell) prints
+5. Front ends send the query: `acli-py jira issue view` (and so the shell) prints
    `view.to_rich()` or `view.to_json()`; the TUI's detail pane shows `view.to_markdown()`.
 6. `tests/test_get_issue.py` tests each layer; `tests/test_issue.py` runs the command.
 

@@ -27,6 +27,9 @@ from acli_py.domain.issue import (
 from acli_py.domain.links import IssueLink, LinkType
 from acli_py.domain.meta import IssueTypeInfo, Named, Profile, StatusInfo
 from acli_py.domain.projects import Component, Project, ProjectSpec, Version
+from acli_py.domain.rest.answers import Answer
+from acli_py.domain.rest.call import Call
+from acli_py.domain.rest.operation import Operation
 from acli_py.domain.workflow import Transition
 
 if TYPE_CHECKING:
@@ -360,15 +363,38 @@ class SiteLists(Protocol):
         ...
 
 
-class RawApi(Protocol):
-    """Any REST endpoint, as the site answers it."""
+class RestApi(Protocol):
+    """Every Atlassian REST API, called through the operations of the catalog."""
 
-    def request(self, method: str, path: str, params: Mapping[str, Any], body: Any = None) -> Any:
-        """Send the request and return the JSON answer (None for an empty one)."""
+    def complete(self, call: Call) -> Call:
+        """Return the call with the rest of its path filled in: settings, the site's cloud id.
+
+        Raises `CallError` naming what is still missing.
+        """
         ...
 
-    def is_write(self, method: str, path: str) -> bool:
-        """Return whether the request would change something."""
+    def send(self, call: Call, save_to: Path | None = None) -> Answer:
+        """Send the call and return its answer, saved to a file instead with `save_to`."""
+        ...
+
+
+class Operations(Protocol):
+    """The catalog of REST operations, for every product."""
+
+    def of(self, product: str) -> tuple[Operation, ...]:
+        """Return a product's operations, sorted by group, then name."""
+        ...
+
+    def everything(self) -> tuple[Operation, ...]:
+        """Return every product's operations."""
+        ...
+
+    def find(self, wanted: str) -> Operation:
+        """Return the operation called `product/group/name`; raises `LookupError`."""
+        ...
+
+    def match(self, product: str, method: str, url: str) -> Operation | None:
+        """Return the operation a method and URL stand for, if the catalog has it."""
         ...
 
 

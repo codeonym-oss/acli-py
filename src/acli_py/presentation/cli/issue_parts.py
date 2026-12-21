@@ -170,8 +170,8 @@ def comment_add(
 ) -> None:
     """Comment on one or many issues.
 
-    [dim]acli-py issue comment add DEMO-3 -b "Fixed in **2.4**"
-    echo "Deployed" | acli-py issue comment add --jql 'fixVersion = 2.4' -b - -y[/]
+    [dim]acli-py jira issue comment add DEMO-3 -b "Fixed in **2.4**"
+    echo "Deployed" | acli-py jira issue comment add --jql 'fixVersion = 2.4' -b - -y[/]
     """
     session = connect(dry_run)
     audience = _audience(role, group)
@@ -317,9 +317,9 @@ def link_add(
 ) -> None:
     """Link issues, read as a sentence.
 
-    [dim]acli-py issue link add DEMO-1 blocks DEMO-2
-    acli-py issue link add DEMO-5 "is duplicated by" DEMO-9
-    acli-py issue link add --jql 'labels = login' "relates to" DEMO-1[/]
+    [dim]acli-py jira issue link add DEMO-1 blocks DEMO-2
+    acli-py jira issue link add DEMO-5 "is duplicated by" DEMO-9
+    acli-py jira issue link add --jql 'labels = login' "relates to" DEMO-1[/]
     """
     if template:
         output.print_json(
@@ -342,9 +342,9 @@ def link_add(
         )  # fmt: skip
         triples += [(source, kind, target) for source in sources]
     elif words:
-        raise fail("Give three words: [bold]acli-py issue link add FROM TYPE TO[/].")
+        raise fail("Give three words: [bold]acli-py jira issue link add FROM TYPE TO[/].")
     if not triples:
-        raise fail("Nothing to link. See [bold]acli-py issue link add --help[/].")
+        raise fail("Nothing to link. See [bold]acli-py jira issue link add --help[/].")
     run_many(
         session,
         [LinkIssues(a, k, b, comment or "") for a, k, b in triples],
@@ -403,7 +403,7 @@ def link_delete(
         rows = list(csv.reader(from_csv.read_text(encoding="utf-8-sig").splitlines()))
         ids += [r[0] for r in rows if r and r[0].strip().isdigit()]
     if not ids:
-        raise fail("Which links? Give ids; [bold]acli-py issue link list KEY[/] shows them.")
+        raise fail("Which links? Give ids; [bold]acli-py jira issue link list KEY[/] shows them.")
     session = connect(dry_run)
     run_many(
         session,
@@ -554,7 +554,7 @@ def watcher_add(
 ) -> None:
     """Start watching an issue (you, by default, or someone else).
 
-    For many issues at once, see [bold]acli-py issue watch[/].
+    For many issues at once, see [bold]acli-py jira issue watch[/].
     """
     _watch(key, who, True, yes, dry_run)
 
@@ -569,7 +569,7 @@ def watcher_remove(
 ) -> None:
     """Stop someone (you, by default) watching an issue.
 
-    For many issues at once, see [bold]acli-py issue unwatch[/].
+    For many issues at once, see [bold]acli-py jira issue unwatch[/].
     """
     _watch(key, who, False, yes, dry_run)
 
@@ -651,8 +651,8 @@ def worklog_add(
 ) -> None:
     """Log time on one or many issues.
 
-    [dim]acli-py issue worklog add DEMO-1 1h 30m -m Pairing
-    acli-py issue worklog add --jql 'sprint in openSprints() and assignee = currentUser()' -t 15m[/]
+    [dim]acli-py jira issue worklog add DEMO-1 1h 30m -m Pairing
+    acli-py jira issue worklog add -q '@me is:sprint' -t 15m[/]
     """
     keys = list(keys or [])
     if time is None and len(keys) > 1 and not looks_like_key(keys[-1]):

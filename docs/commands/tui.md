@@ -4,24 +4,22 @@
 
 ## `acli-py tui`
 
-Browse, search and change issues in a full-screen terminal UI.
+Browse and run every product's operations in a full-screen console.
 
-Type a query with completion as you go (Tab), read issues beside the list, and
-move, assign, comment, relabel or create without leaving it. ? shows every key.
+Pick an operation in the tree or search for one, fill its form, run it, and read the answer
+as a table or JSON. Changes ask first. Jira's own issue browser is `acli-py jira tui`.
 
 ```text
-acli-py tui [QUERY] [OPTIONS]
+acli-py tui [PRODUCT] [OPTIONS]
 ```
 
 ```sh
 acli-py tui
-acli-py tui '@me is:open sort:-priority'
-acli-py tui --view "Current sprint"
+acli-py tui bitbucket
 acli-py -n tui                       # try it all; nothing is sent
 ```
 
 | Option | Default | Description |
 |---|---|---|
-| `QUERY` |  | A smart query or JQL to start with (default: your open work). |
-| `-v`, `--view` `TEXT` |  | Start with a saved view, by name. |
+| `PRODUCT` |  | Start with this product open, e.g. confluence. |
 | `-n`, `--dry-run` |  | Show what would change without changing anything. Reads still run. |
