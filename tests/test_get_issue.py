@@ -19,7 +19,8 @@ from acli_py.bootstrap import build_bus
 from acli_py.domain.adf import to_adf
 from acli_py.domain.issue import Direction, Issue, StatusCategory, User
 from acli_py.domain.values import moment, text, when
-from acli_py.infrastructure.jira.client import JiraClient, NotFoundError
+from acli_py.infrastructure.http import NotFoundError
+from acli_py.infrastructure.jira.client import JiraClient
 from acli_py.infrastructure.jira.site import Site
 from tests import fake_jira
 

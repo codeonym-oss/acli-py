@@ -258,7 +258,9 @@ def audit_lines() -> list[dict]:
 
 def test_cli_edit_from_a_pipe_keeps_the_old_values(site):
     piped = '{"key": "DEMO-1"}\n{"key": "DEMO-2"}\n'
-    result, out = run_cli("issue", "edit", "-", "-P", "Low", "--no-notify", "-y", input=piped)
+    result, out = run_cli(
+        "jira", "issue", "edit", "-", "-P", "Low", "--no-notify", "-y", input=piped
+    )
     assert result.exit_code == 0, out
     assert "2 of 2 edited." in out
     assert sorted(path for _, path, _ in site.writes()) == [
@@ -275,7 +277,7 @@ def test_cli_edit_shows_the_preview_then_asks(site, monkeypatch):
     monkeypatch.setattr(common, "interactive", lambda: True)
     asked: list[str] = []
     monkeypatch.setattr(terminal, "ask", lambda q: asked.append(q) or False)
-    result, out = run_cli("issue", "edit", "DEMO-1", "DEMO-2", "--add-label", "q4")
+    result, out = run_cli("jira", "issue", "edit", "DEMO-1", "DEMO-2", "--add-label", "q4")
     assert result.exit_code == 2
     assert asked == ["Edit 2 issues (DEMO-1, DEMO-2): labels +q4?"]
     assert "web, q4" in out
@@ -284,21 +286,21 @@ def test_cli_edit_shows_the_preview_then_asks(site, monkeypatch):
 
 
 def test_cli_assign_sets_the_assignee_through_edit(site):
-    result, out = run_cli("issue", "edit", "DEMO-3", "-a", "bob@example.com", "-y")
+    result, out = run_cli("jira", "issue", "edit", "DEMO-3", "-a", "bob@example.com", "-y")
     assert result.exit_code == 0, out
     assert site.issues["DEMO-3"]["fields"]["assignee"] == fake_jira.BOB
     assert [path for _, path, _ in site.writes()] == ["/rest/api/3/issue/DEMO-3/assignee"]
 
 
 def test_cli_edit_and_assign_with_nothing_picked(site):
-    result, out = run_cli("issue", "edit", "-", "-P", "Low", "-y", input="")
+    result, out = run_cli("jira", "issue", "edit", "-", "-P", "Low", "-y", input="")
     assert (result.exit_code, "nothing to edit" in out) == (0, True)
-    result, out = run_cli("issue", "assign", "-", "--to", "@me", "-y", input="")
+    result, out = run_cli("jira", "issue", "assign", "-", "--to", "@me", "-y", input="")
     assert (result.exit_code, "nothing to assign" in out) == (0, True)
 
 
 def test_cli_assign_many_from_a_query(site):
-    result, out = run_cli("issue", "assign", "--jql", "project = DEMO", "--to", "@me", "-y")
+    result, out = run_cli("jira", "issue", "assign", "--jql", "project = DEMO", "--to", "@me", "-y")
     assert result.exit_code == 0, out
     assert "3 of 3 assigned." in out
     assert "DEMO-3 assigned to @me" in out
@@ -310,22 +312,24 @@ def test_cli_assign_many_from_a_query(site):
 
 
 def test_cli_watch_and_unwatch_many(site):
-    result, out = run_cli("issue", "watch", "DEMO-2", "DEMO-3", "-u", "bob@example.com", "-y")
+    result, out = run_cli(
+        "jira", "issue", "watch", "DEMO-2", "DEMO-3", "-u", "bob@example.com", "-y"
+    )
     assert result.exit_code == 0, out
     assert "DEMO-2 now watched by bob@example.com" in out
     assert all(fake_jira.BOB in site.issues[k]["watchers"] for k in ("DEMO-2", "DEMO-3"))
-    result, out = run_cli("issue", "unwatch", "-", "-y", input="DEMO-1\n")
+    result, out = run_cli("jira", "issue", "unwatch", "-", "-y", input="DEMO-1\n")
     assert result.exit_code == 0, out
     assert "DEMO-1 no longer watched" in out
     assert site.issues["DEMO-1"]["watchers"] == []
-    result, out = run_cli("issue", "watch", "-", "-y", input="")
+    result, out = run_cli("jira", "issue", "watch", "-", "-y", input="")
     assert "nothing to watch" in out
-    result, out = run_cli("issue", "unwatch", "-", "-y", input="")
+    result, out = run_cli("jira", "issue", "unwatch", "-", "-y", input="")
     assert "No issues match." in out
 
 
 def test_cli_dry_run_edits_nothing_and_keeps_nothing(site):
-    result, out = run_cli("--dry-run", "issue", "edit", "DEMO-1", "-s", "Renamed")
+    result, out = run_cli("--dry-run", "jira", "issue", "edit", "DEMO-1", "-s", "Renamed")
     assert result.exit_code == 0, out
     assert "would be edited" in out
     assert site.writes() == []
@@ -334,6 +338,6 @@ def test_cli_dry_run_edits_nothing_and_keeps_nothing(site):
 
 @pytest.mark.parametrize("args", [["--to", "@me", "--unassign"], []])
 def test_cli_assign_needs_one_of_to_and_unassign(site, args):
-    result, out = run_cli("issue", "assign", "DEMO-1", *args)
+    result, out = run_cli("jira", "issue", "assign", "DEMO-1", *args)
     assert result.exit_code == 1
     assert "exactly one of" in out

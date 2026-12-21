@@ -9,6 +9,8 @@ Run acli-py commands at a prompt, with completion that knows your site.
 Tab completes commands, options and values: issue keys, projects, statuses, people,
 labels, and JQL or smart queries as you type them. Commands run instantly, history is
 kept (without tokens), and dry-run on makes every change a preview.
+`acli-py PRODUCT shell` starts inside one product, so its name can be left out; typing
+`PRODUCT shell` moves there, and `shell` moves back out.
 
 ```text
 acli-py shell [OPTIONS]

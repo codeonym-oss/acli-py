@@ -85,7 +85,7 @@ def test_status_switch_and_logout_with_two_accounts(fake, jira):
 
 
 def test_commands_need_a_login(jira):
-    result, out = run_cli("issue", "view", "DEMO-1")
+    result, out = run_cli("jira", "issue", "view", "DEMO-1")
     assert result.exit_code == 1
     assert "Not logged in" in out
 
@@ -95,7 +95,7 @@ def test_environment_account_for_ci(fake, jira, monkeypatch):
     monkeypatch.setenv("ACLI_PY_SITE", url)
     monkeypatch.setenv("ACLI_PY_EMAIL", fake_jira.EMAIL)
     monkeypatch.setenv("ACLI_PY_API_TOKEN", fake_jira.TOKEN)
-    result, out = run_cli("issue", "view", "DEMO-1")
+    result, out = run_cli("jira", "issue", "view", "DEMO-1")
     assert result.exit_code == 0, out
     assert "Login fails on Safari" in out
 
@@ -103,10 +103,10 @@ def test_environment_account_for_ci(fake, jira, monkeypatch):
 def test_account_option_picks_a_saved_account(fake, jira):
     _, url = fake
     login(url)
-    result, out = run_cli("--account", "nobody@nowhere", "issue", "view", "DEMO-1")
+    result, out = run_cli("--account", "nobody@nowhere", "jira", "issue", "view", "DEMO-1")
     assert result.exit_code == 1
     assert "matches 0 saved accounts" in out
-    result, out = run_cli("--account", fake_jira.EMAIL, "issue", "view", "DEMO-1")
+    result, out = run_cli("--account", fake_jira.EMAIL, "jira", "issue", "view", "DEMO-1")
     assert result.exit_code == 0, out
 
 

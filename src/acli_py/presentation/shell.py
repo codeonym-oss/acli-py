@@ -21,6 +21,7 @@ from prompt_toolkit.history import FileHistory
 from acli_py.domain.jql import Completer as QueryCompleter
 from acli_py.domain.jql.catalog import Catalog, Value
 from acli_py.domain.jql.smart import terms, unquote
+from acli_py.domain.rest.products import BY_KEY as PRODUCTS
 from acli_py.presentation.cli.helpers import alias_names
 
 if TYPE_CHECKING:
@@ -48,8 +49,9 @@ VALUE_SOURCES = {
     "user": "assignee",
     "owner": "assignee",
     "lead": "assignee",
+    "arg_project_id_or_key": "project",
 }
-ISSUE_PARAMS = {"key", "keys", "source", "target", "parent", "issue"}
+ISSUE_PARAMS = {"key", "keys", "source", "target", "parent", "issue", "arg_issue_id_or_key"}
 QUERY_PARAMS = {"jql", "query"}
 META = {
     "help": "Show commands, or help for one: help issue create",
@@ -81,6 +83,22 @@ def _params(command: Command) -> list[Any]:
     ]
 
 
+def scoped(root: Command, product: str | None, args: list[str]) -> list[str]:
+    """Return a command line typed inside a product's shell in full: `page list` → `confluence …`.
+
+    The product's own commands win over the root's; anything it doesn't have is left alone.
+    """
+    index = 0
+    while index < len(args) and args[index].startswith("-"):
+        option = _option(root, args[index])
+        index += 2 if option is not None and _takes_value(option) else 1
+    if product is None or index >= len(args):
+        return args
+    if args[index] in root.commands[product].commands:
+        return [*args[:index], product, *args[index:]]
+    return args
+
+
 def _option(command: Command, name: str) -> Any | None:
     return next(
         (p for p in command.params if p.param_type_name == "option" and name in p.opts), None
@@ -94,8 +112,9 @@ def _takes_value(param: Any) -> bool:
 class ShellCompleter(Completer):
     """Completes `acli-py` command lines."""
 
-    def __init__(self, root: Command, catalog: Catalog) -> None:
+    def __init__(self, root: Command, catalog: Catalog, product: str | None = None) -> None:
         self.root = root
+        self.product = product
         self.catalog = catalog
         self.queries = QueryCompleter(catalog)
 
@@ -112,7 +131,12 @@ class ShellCompleter(Completer):
         args = [unquote(w.text) for w in done]
         if args and args[0] == "acli-py":
             args = args[1:]
-        yield from self._complete(args, current)
+        if self.product and not args and not current.startswith(("-", "@")):
+            group = self.root.commands[self.product]
+            for name, sub in sorted(group.commands.items()):
+                if name.startswith(current) and not sub.hidden and name != "shell":
+                    yield Completion(name, -len(current), display_meta=_short(sub.help))
+        yield from self._complete(scoped(self.root, self.product, args), current)
 
     def _complete(self, args: list[str], current: str) -> Iterator[Completion]:
         command, rest = self._walk(args)
@@ -206,6 +230,9 @@ class ShellCompleter(Completer):
                 if value.startswith(current):
                     yield Completion(value, -len(current))
             return
+        if name.startswith(("arg_", "opt_", "set_")) and (known := _known_values(param, current)):
+            yield from (Completion(value, -len(current)) for value in known)
+            return
         if name in QUERY_PARAMS:
             yield from self._query(current)
             return
@@ -250,6 +277,12 @@ class ShellCompleter(Completer):
             )
 
 
+def _known_values(param: Any, current: str) -> list[str]:
+    """Return the values an operation's parameter is documented to take."""
+    items = param.shell_complete(None, current)
+    return [str(i.value) for i in items if str(i.value).startswith(current)]
+
+
 def _open_quote(word: str) -> bool:
     """Return whether `word` opens a quote it doesn't close."""
     if word[:1] not in "'\"":
@@ -274,15 +307,17 @@ class Shell:
         history: Path,
         account: str,
         dry_run: bool = False,
-        open_tui: Callable[[str], None] | None = None,
+        open_tui: Callable[[str | None, str], None] | None = None,
         output: Callable[[str], None] = print,
+        product: str | None = None,
     ) -> None:
         self.root = root
+        self.product = product
         self.account = account
         self.dry_run = dry_run
         self.open_tui = open_tui
         self.say = output
-        self.completer = ShellCompleter(root, catalog)
+        self.completer = ShellCompleter(root, catalog, product)
         self.history_path = history
 
     def toolbar(self) -> HTML:
@@ -299,7 +334,8 @@ class Shell:
 
     def prompt(self) -> str:
         """Return the prompt text."""
-        return "acli-py (dry run)> " if self.dry_run else "acli-py> "
+        name = f"acli-py {self.product}" if self.product else "acli-py"
+        return f"{name} (dry run)> " if self.dry_run else f"{name}> "
 
     def run(self) -> None:
         """Read and run commands until exit or Ctrl+D."""
@@ -349,19 +385,34 @@ class Shell:
             self.dry_run = {"on": True, "off": False}.get(wanted, not self.dry_run)
             self.say(f"Dry run is {'on: changes are only shown' if self.dry_run else 'off'}.")
             return None
-        if head == "tui":
-            if self.open_tui:
-                self.open_tui(" ".join(args[1:]))
-            return None
-        if head == "shell":
-            self.say("You are in the shell already.")
-            return None
         if head == "help":
-            args = [*args[1:], "--help"]
+            return self.invoke([*(args[1:] or ([self.product] if self.product else [])), "--help"])
+        args = scoped(self.root, self.product, args)
+        *of, name = args[:2] if args[0] in PRODUCTS else args[:1]
+        product = of[0] if of else None
+        rest = args[len(of) + 1 :]
+        if name == "shell":
+            self.move(product)
+            return None
+        if name == "tui" and self.open_tui and not any(a.startswith("-") for a in rest):
+            if product:
+                self.open_tui(product, " ".join(rest))
+            else:
+                self.open_tui(rest[0] if rest else None, "")
+            return None
         return self.invoke(args)
+
+    def move(self, product: str | None) -> None:
+        """Go into a product, or back out to all of them."""
+        if product == self.product:
+            self.say("You are in the shell already.")
+            return
+        self.product = self.completer.product = product
+        self.say(f"Commands are now {product or 'every product'}'s.")
 
     def invoke(self, args: list[str]) -> int:
         """Run an `acli-py` command in-process and return its exit code."""
+        args = scoped(self.root, self.product, args)
         full = (["--dry-run"] if self.dry_run else []) + args
         try:
             result = self.root.main(full, prog_name="acli-py", standalone_mode=False)
@@ -380,11 +431,11 @@ class Shell:
 
 
 def commands(root: Command) -> Iterable[str]:
-    """Return every runnable command path, e.g. 'issue comment add' (for tests and docs)."""
+    """Return every hand-written command path, e.g. 'jira issue comment add' (for tests)."""
 
     def walk(command: Command, path: list[str]) -> Iterator[str]:
         for name, sub in command.commands.items():
-            if sub.hidden:
+            if sub.hidden or (name == "api" and path):  # a product's API is the catalog's
                 continue
             if hasattr(sub, "commands"):
                 yield from walk(sub, [*path, name])

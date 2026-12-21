@@ -1,4 +1,4 @@
-"""`acli-py filter` and `acli-py field`: saved filters and custom fields."""
+"""`acli-py jira filter` and `acli-py jira field`: saved filters and custom fields."""
 
 from __future__ import annotations
 

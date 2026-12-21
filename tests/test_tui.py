@@ -520,7 +520,7 @@ def test_type_badges():
 
 
 def test_the_activity_log_undoes_the_last_change(site, fake, tmp_path):
-    result, out = run_cli("issue", "edit", "DEMO-1", "-P", "Low", "-y")
+    result, out = run_cli("jira", "issue", "edit", "DEMO-1", "-P", "Low", "-y")
     assert result.exit_code == 0, out
 
     async def scenario(pilot, app):

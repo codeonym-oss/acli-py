@@ -8,29 +8,37 @@ Every command, generated from `acli-py --help`. Global options go before the com
 |---|---|
 | `-n`, `--dry-run` | Preview every change instead of making it (also ACLI_PY_DRY_RUN=1). |
 | `--account` | Use this saved account (email@site) for one command. |
-| `--debug` | Print every HTTP request Jira answers. |
+| `--debug` | Print every HTTP request and its answer. |
+| `--guide` | Print the guide: how to work with it, for people and AI agents. |
 | `-V`, `--version` | Show the version. |
 
 ```{toctree}
-:maxdepth: 2
+:maxdepth: 1
 
-auth
-config
-issue
-project
-board
-sprint
-filter
-git
-alias
-dashboard
-field
-user
-meta
+jira/index
+confluence/index
+jsm/index
+ops/index
+assets/index
+forms/index
+automation/index
+bitbucket/index
+trello/index
+compass/index
+focus/index
+teams/index
+statuspage/index
+admin/index
+scim/index
+find
+api
+graphql
 log
 undo
-standup
-api
 tui
 shell
+guide
+auth
+config
+alias
 ```

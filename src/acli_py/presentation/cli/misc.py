@@ -1,16 +1,12 @@
-"""`acli-py dashboard`, `acli-py user`, `acli-py meta` and `acli-py api`."""
+"""`acli-py jira dashboard`, `acli-py jira user` and `acli-py jira meta`."""
 
 from __future__ import annotations
 
-import json
-from pathlib import Path
 from typing import Annotated
 
 import typer
 from rich.markup import escape
 
-from acli_py.application.commands.call_api.command import CallApi
-from acli_py.application.queries.call_api.query import ApiGet
 from acli_py.application.queries.get_dashboard.query import GetDashboard
 from acli_py.application.queries.get_person.query import GetPerson
 from acli_py.application.queries.list_dashboards.query import ListDashboards
@@ -23,18 +19,15 @@ from acli_py.presentation import output
 from acli_py.presentation.cli.common import (
     AllOpt,
     CsvOpt,
-    DryRunOpt,
     JsonOpt,
     LimitOpt,
     OutputOpt,
     WebOpt,
     connect,
-    fail,
     fmt,
     guarded,
     limit_of,
     open_url,
-    read_text,
 )
 from acli_py.presentation.output import Column, dig
 
@@ -211,57 +204,3 @@ def issue_types(
         ],
         fmt(as_json, as_csv, out),
     )
-
-
-# ── raw API ──────────────────────────────────────────────────────────────────
-
-API_ROOT = "/rest/api/3"  # where a path without a leading '/' goes
-METHODS = ("GET", "POST", "PUT", "DELETE", "PATCH")
-
-
-@guarded
-def api(
-    method: Annotated[str, typer.Argument(help="GET, POST, PUT, DELETE or PATCH.")],
-    path: Annotated[str, typer.Argument(help="Path, e.g. /rest/api/3/myself or just myself.")],
-    data: Annotated[
-        str | None,
-        typer.Option("--data", "-d", help="JSON body, or @file, or '-' for stdin."),
-    ] = None,
-    query: Annotated[
-        list[str] | None, typer.Option("--query", "-q", help="Query parameter KEY=VALUE.")
-    ] = None,
-    dry_run: DryRunOpt = False,
-) -> None:
-    """Call any Jira REST endpoint with your credentials and print the JSON.
-
-    Writes honour --dry-run like every other command, and are kept in the audit log.
-
-    [dim]acli-py api GET myself
-    acli-py api POST /rest/api/3/issue -d @issue.json --dry-run[/]
-    """
-    method = method.upper()
-    if method not in METHODS:
-        raise fail(f"Unsupported method {escape(method)}.")
-    if not path.startswith("/"):
-        path = f"{API_ROOT}/{path}"
-    params: dict[str, list[str]] = {}
-    for item in query or []:
-        key, sep, value = item.partition("=")
-        if not sep:
-            raise fail(f"--query takes KEY=VALUE, got {escape(item)!r}.")
-        params.setdefault(key, []).append(value)
-    pairs = tuple((k, tuple(v)) for k, v in params.items())
-    body = None
-    if data is not None:
-        from_file = Path(data[1:]) if data.startswith("@") else None
-        text = read_text(None if from_file else data, from_file)
-        body = json.loads(text) if text and text.strip() else None
-    session = connect(dry_run)
-    if method == "GET":
-        result = session.send(ApiGet(path, pairs))
-    else:
-        result = session.send(CallApi(method, path, pairs, body))
-        if session.dry_run:
-            return
-    if result is not None:
-        output.print_json(result)

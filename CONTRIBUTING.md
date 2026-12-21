@@ -31,6 +31,9 @@ changed on the fake site. It records every request, which is how
 `test_every_write_command_honours_dry_run` proves that `--dry-run` sends no writes. When you add
 a write command, add it to that test's list.
 
+`tests/fake_atlassian.py` stands in for every other product: a test lays out the answers by method
+and path, then looks at the requests that arrived, on which server and signed by whom.
+
 Keep test data fictional, since the repository is public. To test another Python version:
 `uv run --isolated --python 3.14 pytest`.
 
@@ -122,12 +125,15 @@ The code is split into four layers; [ADR 0001](docs/adr/0001-layers.md) explains
 
 ```text
 src/acli_py/
-  domain/          Jira's concepts and rules: pure Python, no I/O
+  domain/          concepts and rules of Jira and of REST operations: pure Python, no I/O
   application/     use cases on the mediary bus: commands/, queries/, events/, behaviors/
-  infrastructure/  the Jira client, config, credentials, files
-  presentation/    cli/, shell.py, tui/, output.py, inputs.py
+  infrastructure/  the clients, the catalog, config, credentials, files
+  presentation/    cli/, shell.py, tui/, guides/, output.py, inputs.py
   bootstrap/       builds the bus and the adapters (wiring.py), opens sites (accounts.py)
 ```
+
+The other products run on a catalog of REST operations;
+[ADR 0002](docs/adr/0002-every-product.md) explains it.
 
 Each layer imports only the layers below it (presentation → bootstrap → infrastructure →
 application → domain), and front ends reach infrastructure only through `bootstrap`.
@@ -135,7 +141,25 @@ application → domain), and front ends reach infrastructure only through `boots
 needs something from Jira sends a message on the bus, and one that needs settings or a
 connection asks `acli_py.bootstrap`.
 
-### Adding a command
+### Refreshing the catalog of operations
+
+```sh
+uv run python scripts/build_catalog.py     # downloads Atlassian's descriptions, rewrites the catalog
+uv run python scripts/cli_docs.py
+```
+
+Read the diff. The script knows which `POST`s only read (`READING_POSTS`) and which `GET`s write
+(`WRITING_GETS`): add new ones there, since a dry run holds back exactly what is marked as a write.
+
+### Adding an everyday command for a product
+
+They live in `presentation/cli/products/`, one module per product, and are listed in `group.py`. A
+command there calls catalog operations by id, `session.read("trello/cards/get-card", {…})` or
+`session.run(…)`, which confirms, audits and dry-runs by itself. Give it `--dry-run` and `--yes`
+if it changes anything, add it to the product's guide in `presentation/guides/`, and test it in
+`tests/test_products.py`. `tests/test_guides.py` checks that each command in a guide exists.
+
+### Adding a Jira command
 
 A command changes Jira. Give it its own folder, named after what it does.
 `application/commands/transition_issue/` is the worked example to copy:

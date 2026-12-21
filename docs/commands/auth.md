@@ -2,30 +2,40 @@
 
 # acli-py auth
 
-Log in, log out, and switch between Jira accounts.
+Log in, log out, and switch between accounts.
 
 
 ## `acli-py auth login`
 
-Check an API token against the site, store it securely and make it the active account.
+Check an API token, store it securely, and use it from then on.
 
-Logging in again with the same site and email replaces its token.
+One login covers every product on your site: Jira, Confluence, JSM, Operations, Assets,
+Forms, Automation, Compass, Focus and Teams. Bitbucket, Trello, Statuspage, Administration
+and SCIM have keys of their own: log in to each with --product.
 
 ```text
 acli-py auth login [OPTIONS]
 ```
 
+```sh
+acli-py auth login --site your-team.atlassian.net --email you@example.com
+acli-py auth login --product bitbucket --email you@example.com
+acli-py auth login --product trello --key KEY --token-stdin < token.txt
+```
+
 | Option | Default | Description |
 |---|---|---|
-| `-s`, `--site` `TEXT` |  | Jira site, e.g. your-team.atlassian.net. |
+| `-s`, `--site` `TEXT` |  | Your site, e.g. your-team.atlassian.net. |
 | `-e`, `--email` `TEXT` |  | Your Atlassian account email. |
+| `-P`, `--product` `TEXT` |  | A product with a key of its own: bitbucket, trello, statuspage, admin, scim. |
+| `--key` `TEXT` |  | With --product trello: the API key. |
 | `-t`, `--token` `TEXT` |  | API token. Prefer --token-stdin or the prompt. |
 | `--token-stdin` |  | Read the API token from standard input. |
 
 
 ## `acli-py auth logout`
 
-Forget an account and delete its API token.
+Forget an account, or a product's key, and delete its token.
 
 ```text
 acli-py auth logout [ACCOUNT] [OPTIONS]
@@ -34,12 +44,13 @@ acli-py auth logout [ACCOUNT] [OPTIONS]
 | Option | Default | Description |
 |---|---|---|
 | `ACCOUNT` |  | Account to remove (email@site, email or site). Default: active. |
-| `--all` |  | Log out of every account. |
+| `-P`, `--product` `TEXT` |  | A product with a key of its own: bitbucket, trello, statuspage, admin, scim. |
+| `--all` |  | Log out of every account and product. |
 
 
 ## `acli-py auth status`
 
-List saved accounts; the active one is marked ●.
+List saved accounts (the active one is marked ●) and the products with their own key.
 
 ```text
 acli-py auth status [OPTIONS]
@@ -47,7 +58,7 @@ acli-py auth status [OPTIONS]
 
 | Option | Default | Description |
 |---|---|---|
-| `--check` |  | Also verify the active token with Jira. |
+| `--check` |  | Also verify the active token and every product's key. |
 | `--json` |  | Print JSON. |
 
 

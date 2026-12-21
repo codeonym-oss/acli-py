@@ -108,47 +108,52 @@ def test_log_work_refuses_what_is_not_a_duration():
 
 
 def test_comment_on_keys_piped_in(site):
-    out = ok("issue", "comment", "add", "-", "-b", "Shipped", "-y", input="DEMO-1\nOPS-1\n")
+    out = ok("jira", "issue", "comment", "add", "-", "-b", "Shipped", "-y", input="DEMO-1\nOPS-1\n")
     assert "2 of 2 commented" in out
     assert to_text(site.issues["OPS-1"]["comments"][-1]["body"]) == "Shipped"
 
 
 def test_link_every_issue_a_query_finds(site):
-    out = ok("issue", "link", "add", "--jql", "project = DEMO", "relates to", "OPS-1", "-y")
+    out = ok("jira", "issue", "link", "add", "--jql", "project = DEMO", "relates to", "OPS-1", "-y")
     assert "3 of 3 linked" in out
     assert sum(link["inward"] == "OPS-1" for link in site.links.values()) == 3
-    assert ok("issue", "link", "list", "DEMO-1", "--output", "keys").split() == ["DEMO-3", "OPS-1"]
+    assert ok("jira", "issue", "link", "list", "DEMO-1", "--output", "keys").split() == [
+        "DEMO-3",
+        "OPS-1",
+    ]
 
 
 def test_log_work_on_many_issues(site):
-    out = ok("issue", "worklog", "add", "DEMO-1", "DEMO-2", "-t", "15m", "-m", "Standup", "-y")
+    out = ok(
+        "jira", "issue", "worklog", "add", "DEMO-1", "DEMO-2", "-t", "15m", "-m", "Standup", "-y"
+    )
     assert "2 of 2 logged 15m" in out
     assert site.issues["DEMO-2"]["worklogs"][-1]["timeSpent"] == "15m"
-    result, out = run_cli("issue", "worklog", "add", "DEMO-1")
+    result, out = run_cli("jira", "issue", "worklog", "add", "DEMO-1")
     assert result.exit_code == 1
     assert "How long?" in out
 
 
 def test_deleting_several_parts_asks_to_type_the_count(site, monkeypatch):
-    ok("issue", "comment", "add", "DEMO-2", "-b", "one")
-    ok("issue", "comment", "add", "DEMO-2", "-b", "two")
+    ok("jira", "issue", "comment", "add", "DEMO-2", "-b", "one")
+    ok("jira", "issue", "comment", "add", "DEMO-2", "-b", "two")
     ids = [c["id"] for c in site.issues["DEMO-2"]["comments"]]
     monkeypatch.setattr(common, "interactive", lambda: True)
     asked: list[str] = []
     monkeypatch.setattr(terminal, "answer", lambda q: asked.append(q) or "1")
-    result, _ = run_cli("issue", "comment", "delete", "DEMO-2", *ids)
+    result, _ = run_cli("jira", "issue", "comment", "delete", "DEMO-2", *ids)
     assert result.exit_code == 2  # the wrong count: nothing deleted
     assert asked == ["Delete 2 comments? This can't be undone. Type 2 to agree"]
     assert len(site.issues["DEMO-2"]["comments"]) == 2
 
 
 def test_list_json_shapes(site):
-    data = json.loads(ok("issue", "worklog", "list", "DEMO-3", "--json"))
+    data = json.loads(ok("jira", "issue", "worklog", "list", "DEMO-3", "--json"))
     assert data[0]["timeSpent"] == "2h"
     assert data[0]["author"]["name"] == "Bob Jensen"
-    data = json.loads(ok("issue", "watcher", "list", "DEMO-2", "--json"))
+    data = json.loads(ok("jira", "issue", "watcher", "list", "DEMO-2", "--json"))
     assert all({"accountId", "name", "active"} <= set(w) for w in data)
-    data = json.loads(ok("issue", "link", "types", "--json"))
+    data = json.loads(ok("jira", "issue", "link", "types", "--json"))
     assert {"id", "name", "outward", "inward"} == set(data[0])
 
 

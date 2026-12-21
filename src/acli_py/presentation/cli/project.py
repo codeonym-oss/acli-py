@@ -1,4 +1,4 @@
-"""`acli-py project`: list, view, create, update, archive, restore and delete projects."""
+"""`acli-py jira project`: list, view, create, update, archive, restore and delete projects."""
 
 from __future__ import annotations
 
@@ -154,8 +154,8 @@ def create(
 ) -> None:
     """Create a company-managed project.
 
-    [dim]acli-py project create -k OPS -n "Operations" -T kanban
-    acli-py project create -k WEB2 -n "Web 2" --from-project WEB[/]
+    [dim]acli-py jira project create -k OPS -n "Operations" -T kanban
+    acli-py jira project create -k WEB2 -n "Web 2" --from-project WEB[/]
     """
     if print_template:
         output.print_json(PROJECT_TEMPLATE)

@@ -28,7 +28,8 @@ from acli_py.application.queries.list_transitions.query import ListTransitions
 from acli_py.application.queries.search_issues.query import SearchIssues
 from acli_py.application.queries.validate_jql.query import ValidateJql
 from acli_py.bootstrap import build_bus
-from acli_py.infrastructure.jira.client import JiraClient, NotFoundError
+from acli_py.infrastructure.http import NotFoundError
+from acli_py.infrastructure.jira.client import JiraClient
 from acli_py.infrastructure.jira.site import Site
 from acli_py.infrastructure.storage import BUILTIN_VIEWS, History, Views
 from tests import fake_jira

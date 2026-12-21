@@ -1,4 +1,4 @@
-"""Everyday helpers: `acli-py standup`, `git branch` / `git commit-msg`, and `alias` (`@name`).
+"""Everyday helpers: `acli-py jira standup`, `git branch` / `git commit-msg`, and `alias` (`@name`).
 
 Each is a query with a view, printed as a table or as `--output json|jsonl|markdown|csv`.
 """
@@ -46,7 +46,7 @@ ALIAS = "@"
 def expand(args: list[str]) -> list[str]:
     """Return a command line with a leading `@name` replaced by what the alias runs.
 
-    A query alias runs `issue search QUERY`; a command alias its own words. Arguments after
+    A query alias runs `jira issue search QUERY`; a command alias its own words. Arguments after
     `@name` are added at the end: `acli-py @mine --fields key,due`. Raises `LookupError` for
     a name no alias has.
     """
@@ -56,7 +56,7 @@ def expand(args: list[str]) -> list[str]:
     alias = saved_views().find_alias(name)
     if alias is None:
         raise LookupError(f"No alias called {name!r}. See `acli-py alias list`.")
-    head = shlex.split(alias.query) if alias.command else ["issue", "search", alias.query]
+    head = shlex.split(alias.query) if alias.command else ["jira", "issue", "search", alias.query]
     return [*head, *args[1:]]
 
 
@@ -107,11 +107,11 @@ def alias_set(
 ) -> None:
     """Save a query, or a whole command line, under a name.
 
-    A value starting with a command (`issue`, `sprint`…) is a command line; anything else is a
-    query for `issue search`, which the TUI also shows as a view.
+    A value starting with a command (`jira`, `confluence`…) is a command line; anything else is a
+    query for `jira issue search`, which the TUI also shows as a view.
 
     [dim]acli-py alias set mine '@me is:open sort:-priority'
-    acli-py alias set board-7 sprint report --board 7
+    acli-py alias set board-7 jira sprint report --board 7
     acli-py @mine --fields key,due[/]
     """
     name = name.removeprefix(ALIAS).strip()
@@ -160,8 +160,8 @@ def standup(
     "Changed" is every issue you updated since then; "next" is your open issues, most
     important first.
 
-    [dim]acli-py standup
-    acli-py standup --output markdown | pbcopy[/]
+    [dim]acli-py jira standup
+    acli-py jira standup --output markdown | pbcopy[/]
     """
     try:
         day = date.fromisoformat(since) if since else None
@@ -221,7 +221,7 @@ def git_branch(
 ) -> None:
     """Print a branch name for an issue: fix/DEMO-1-login-fails-on-safari.
 
-    [dim]git switch -c "$(acli-py git branch DEMO-1)"[/]
+    [dim]git switch -c "$(acli-py jira git branch DEMO-1)"[/]
     """
     _git(key, prefix, "branch", as_json, out)
 
@@ -231,6 +231,6 @@ def git_branch(
 def git_commit_msg(key: KeyArg, as_json: JsonOpt = False, out: OutputOpt = None) -> None:
     """Print a Conventional Commit subject for an issue: fix: login fails on Safari (DEMO-1).
 
-    [dim]git commit -m "$(acli-py git commit-msg DEMO-1)"[/]
+    [dim]git commit -m "$(acli-py jira git commit-msg DEMO-1)"[/]
     """
     _git(key, None, "commit", as_json, out)

@@ -1,4 +1,4 @@
-"""`acli-py tui`: browse, search and change issues without leaving the terminal.
+"""`acli-py jira tui`: browse, search and change issues without leaving the terminal.
 
 Every read and write goes through the mediator (`acli_py.application.bus`), so the UI never blocks:
 queries are cached for a minute, and each command empties the cache and announces the issue

@@ -207,7 +207,9 @@ def audit_lines() -> list[dict]:
 
 def test_cli_creates_from_json_lines_on_stdin_in_order(site):
     piped = '{"summary": "First"}\n{"summary": "Second", "type": "Bug"}\n'
-    result, out = run_cli("issue", "create", "--from-json", "-", "-p", "DEMO", "-y", input=piped)
+    result, out = run_cli(
+        "jira", "issue", "create", "--from-json", "-", "-p", "DEMO", "-y", input=piped
+    )
     assert result.exit_code == 0, out
     assert "#1 created as DEMO-4" in out
     assert "#2 created as DEMO-5" in out
@@ -223,7 +225,7 @@ def test_cli_create_many_previews_then_asks(site, monkeypatch, tmp_path):
     monkeypatch.setattr(terminal, "ask", lambda q: asked.append(q) or False)
     path = tmp_path / "new.json"
     path.write_text(json.dumps([{"summary": "Alpha"}, {"summary": "Beta", "project": "OPS"}]))
-    result, out = run_cli("issue", "create", "--from-json", str(path), "-p", "DEMO")
+    result, out = run_cli("jira", "issue", "create", "--from-json", str(path), "-p", "DEMO")
     assert result.exit_code == 2
     assert asked == ["Create 2 issues?"]
     for text in ("#1", "Alpha", "Task in DEMO", "Beta", "Task in OPS"):
@@ -234,10 +236,10 @@ def test_cli_create_many_previews_then_asks(site, monkeypatch, tmp_path):
 def test_cli_one_create_or_clone_does_not_ask(site, monkeypatch):
     monkeypatch.setattr(common, "interactive", lambda: True)
     monkeypatch.setattr(terminal, "ask", lambda q: pytest.fail(f"asked {q}"))
-    result, out = run_cli("issue", "create", "-p", "DEMO", "-s", "Quiet")
+    result, out = run_cli("jira", "issue", "create", "-p", "DEMO", "-s", "Quiet")
     assert result.exit_code == 0, out
     assert "Created DEMO-4" in out
-    result, out = run_cli("issue", "clone", "DEMO-1")
+    result, out = run_cli("jira", "issue", "clone", "DEMO-1")
     assert result.exit_code == 0, out
     assert "DEMO-1 cloned as DEMO-5" in out
 
@@ -252,7 +254,7 @@ def test_cli_delete_many_needs_the_count_typed(site, monkeypatch):
 
     monkeypatch.setattr(terminal, "answer", answer)
     typed = "y"
-    result, out = run_cli("issue", "delete", "DEMO-1", "DEMO-2")
+    result, out = run_cli("jira", "issue", "delete", "DEMO-1", "DEMO-2")
     assert result.exit_code == 2
     assert asked == [
         "Permanently delete 2 issues (DEMO-1, DEMO-2)? This can't be undone. Type 2 to agree"
@@ -261,7 +263,7 @@ def test_cli_delete_many_needs_the_count_typed(site, monkeypatch):
     assert "deleted" in out
     assert site.writes() == []
     typed = "2"
-    result, out = run_cli("issue", "delete", "DEMO-1", "DEMO-2")
+    result, out = run_cli("jira", "issue", "delete", "DEMO-1", "DEMO-2")
     assert result.exit_code == 0, out
     assert not {"DEMO-1", "DEMO-2"} & set(site.issues)
     (record,) = audit_lines()
@@ -273,27 +275,29 @@ def test_cli_delete_one_asks_yes_or_no(site, monkeypatch):
     monkeypatch.setattr(common, "interactive", lambda: True)
     asked: list[str] = []
     monkeypatch.setattr(terminal, "ask", lambda q: asked.append(q) or True)
-    result, out = run_cli("issue", "delete", "DEMO-3")
+    result, out = run_cli("jira", "issue", "delete", "DEMO-3")
     assert result.exit_code == 0, out
     assert asked == ["Permanently delete DEMO-3?"]
     assert "DEMO-3" not in site.issues
 
 
 def test_cli_lifecycle_from_a_pipe(site):
-    result, out = run_cli("issue", "archive", "-", "-y", input="DEMO-1\nDEMO-2\n")
+    result, out = run_cli("jira", "issue", "archive", "-", "-y", input="DEMO-1\nDEMO-2\n")
     assert result.exit_code == 0, out
     assert "2 of 2 archived." in out
-    result, out = run_cli("issue", "unarchive", "-", "-y", input="DEMO-1\n")
+    result, out = run_cli("jira", "issue", "unarchive", "-", "-y", input="DEMO-1\n")
     assert result.exit_code == 0, out
     assert not site.issues["DEMO-1"]["archived"]
-    result, out = run_cli("issue", "clone", "-", "-y", "--prefix", "Copy: ", input="DEMO-3\n")
+    result, out = run_cli(
+        "jira", "issue", "clone", "-", "-y", "--prefix", "Copy: ", input="DEMO-3\n"
+    )
     assert result.exit_code == 0, out
     assert site.issues["DEMO-4"]["fields"]["summary"].startswith("Copy: ")
 
 
 @pytest.mark.parametrize("command", ["delete", "archive", "clone"])
 def test_cli_nothing_picked_does_nothing(site, command):
-    result, out = run_cli("issue", command, "-", "-y", input="")
+    result, out = run_cli("jira", "issue", command, "-", "-y", input="")
     assert result.exit_code == 0, out
     assert "No issues match" in out
     assert site.writes() == []
@@ -302,7 +306,9 @@ def test_cli_nothing_picked_does_nothing(site, command):
 def test_cli_dry_run_creates_nothing_and_keeps_nothing(site, tmp_path):
     path = tmp_path / "new.json"
     path.write_text(json.dumps([{"summary": "a"}, {"summary": "b"}]))
-    result, out = run_cli("issue", "create", "--from-json", str(path), "-p", "DEMO", "--dry-run")
+    result, out = run_cli(
+        "jira", "issue", "create", "--from-json", str(path), "-p", "DEMO", "--dry-run"
+    )
     assert result.exit_code == 0, out
     assert "#2 would be created" in out
     assert site.writes() == []

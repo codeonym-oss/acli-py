@@ -4,9 +4,12 @@
 
 ## `acli-py api`
 
-Call any Jira REST endpoint with your credentials and print the JSON.
+Call any endpoint of any product with your credentials, and print the JSON.
 
-Writes honour --dry-run like every other command, and are kept in the audit log.
+For what has no command yet: every documented operation is under `acli-py PRODUCT api`, and
+`acli-py find` looks one up. A path without a leading '/' starts at the product's API
+(/rest/api/3 for Jira, /wiki/api/v2 for Confluence). Changes ask first, honour --dry-run
+and are kept in the audit log.
 
 ```text
 acli-py api METHOD PATH [OPTIONS]
@@ -14,13 +17,20 @@ acli-py api METHOD PATH [OPTIONS]
 
 ```sh
 acli-py api GET myself
+acli-py api GET pages -q limit=5 --product confluence
 acli-py api POST /rest/api/3/issue -d @issue.json --dry-run
+acli-py api GET members/me -P trello
 ```
 
 | Option | Default | Description |
 |---|---|---|
 | `METHOD` | required | GET, POST, PUT, DELETE or PATCH. |
-| `PATH` | required | Path, e.g. /rest/api/3/myself or just myself. |
-| `-d`, `--data` `TEXT` |  | JSON body, or @file, or '-' for stdin. |
+| `PATH` | required | Path: /rest/api/3/myself, or just myself. {cloudId} is filled in. |
+| `-P`, `--product` `TEXT` | `jira` | One of: jira, confluence, jsm, ops, assets, forms, automation, bitbucket, trello, compass, focus, teams, statuspage, admin, scim. |
+| `-d`, `--data` `TEXT` |  | The whole body as JSON, or @file, or '-' for stdin. Other options are set in it. |
+| `-F`, `--field` `TEXT` |  | Set a body field: NAME=TEXT, or NAME:=JSON. Dots go inside: body.value='<p>Hi</p>'. |
 | `-q`, `--query` `TEXT` |  | Query parameter KEY=VALUE. |
+| `-A`, `--all` |  | Fetch every page, ignoring --limit. |
+| `--out-file` `PATH` |  | Save the answer to this file. |
 | `-n`, `--dry-run` |  | Show what would change without changing anything. Reads still run. |
+| `-y`, `--yes` |  | Don't ask for confirmation. |

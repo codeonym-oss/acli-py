@@ -7,28 +7,25 @@ handed to `on_plan`, and answered with a stand-in response.
 
 from __future__ import annotations
 
-import json
-from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
-import requests
-from requests.adapters import HTTPAdapter
 from requests.auth import HTTPBasicAuth
-from urllib3.util.retry import Retry
 
 from acli_py.application.dry_run import DRY_RUN_ID as DRY_RUN_ID
-from acli_py.application.dry_run import PlannedRequest
-from acli_py.application.errors import NotFound, SignInError, SiteError
+from acli_py.infrastructure.http import HttpClient
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterator
+    from pathlib import Path
+
+    import requests
+
+    from acli_py.application.dry_run import PlannedRequest
 
 API = "/rest/api/3"
 AGILE = "/rest/agile/1.0"
 PAGE_SIZE = 50
 SEARCH_PAGE_SIZE = 100
-TIMEOUT = 30
-USER_AGENT = "acli-py"
 
 # POSTs that only read. They run even in dry-run mode.
 READ_ONLY_POSTS = (
@@ -37,22 +34,6 @@ READ_ONLY_POSTS = (
     f"{API}/issue/bulkfetch",
     f"{API}/jql/parse",
 )
-
-
-class JiraError(SiteError):
-    """A Jira request failed."""
-
-    def __init__(self, message: str, status: int | None = None) -> None:
-        super().__init__(message)
-        self.status = status
-
-
-class AuthError(JiraError, SignInError):
-    """Jira rejected the credentials."""
-
-
-class NotFoundError(JiraError, NotFound):
-    """The resource does not exist, or the account cannot see it."""
 
 
 def normalize_url(url: str) -> str:
@@ -68,20 +49,7 @@ def site_host(url: str) -> str:
     return normalize_url(url).split("://", 1)[1].split("/", 1)[0]
 
 
-class _Retry(Retry):
-    """Retry 5xx only for idempotent methods, but 429 for every method.
-
-    A 429 means Jira refused the request without acting on it, so even a POST is safe to
-    resend. A 502 after a POST may hide an issue that was created, so it is not retried.
-    """
-
-    def is_retry(self, method: str, status_code: int, has_retry_after: bool = False) -> bool:
-        if status_code == 429:
-            return bool(self.total)
-        return super().is_retry(method, status_code, has_retry_after)
-
-
-class JiraClient:
+class JiraClient(HttpClient):
     """Jira Cloud REST calls, with retries and an optional dry run."""
 
     def __init__(
@@ -95,31 +63,14 @@ class JiraClient:
         on_plan: Callable[[PlannedRequest], None] | None = None,
         retries: int = 5,
     ) -> None:
-        self.base_url = normalize_url(base_url)
-        self.dry_run = dry_run
-        self.planned: list[PlannedRequest] = []
-        self.on_plan = on_plan
-        self.session = requests.Session()
-        self.session.auth = HTTPBasicAuth(email, token)
-        self.session.headers.update({"Accept": "application/json", "User-Agent": USER_AGENT})
-        retry = _Retry(
-            total=retries,
-            backoff_factor=1,
-            status_forcelist=(500, 502, 503, 504),
-            respect_retry_after_header=True,
-            raise_on_status=False,
+        super().__init__(
+            normalize_url(base_url),
+            HTTPBasicAuth(email, token),
+            dry_run=dry_run,
+            on_response=on_response,
+            on_plan=on_plan,
+            retries=retries,
         )
-        adapter = HTTPAdapter(max_retries=retry)
-        self.session.mount("https://", adapter)
-        self.session.mount("http://", adapter)
-        if on_response:
-            self.session.hooks["response"].append(lambda resp, *args, **kwargs: on_response(resp))
-
-    def close(self) -> None:
-        """Close the HTTP session."""
-        self.session.close()
-
-    # ── transport ────────────────────────────────────────────────────────────
 
     def is_write(self, method: str, path: str) -> bool:
         """Return whether a request changes something in Jira."""
@@ -128,7 +79,6 @@ class JiraClient:
             return False
         return not (method == "POST" and path.split("?", 1)[0] in READ_ONLY_POSTS)
 
-    # Jira's JSON is untyped; callers read the keys they need.
     def request(
         self,
         method: str,
@@ -141,35 +91,18 @@ class JiraClient:
         raw: bool = False,
     ) -> Any:
         """Send a request and return its JSON (or the response itself with `raw`)."""
-        params = {k: v for k, v in (params or {}).items() if v is not None}
-        if self.dry_run and self.is_write(method, path):
-            return self._plan(method, path, params, body, files)
-        try:
-            resp = self.session.request(
-                method,
-                f"{self.base_url}{path}",
-                params=params,
-                json=body,
-                files=files,
-                headers=headers,
-                timeout=TIMEOUT,
-                stream=raw,
-            )
-        except requests.RequestException as error:
-            raise JiraError(f"could not reach {self.base_url}: {error}") from error
-        if resp.status_code == 401:
-            raise AuthError(
-                "Jira rejected the credentials (401). "
-                "Run `acli-py auth login` again with a fresh API token.",
-                401,
-            )
-        if resp.status_code == 404:
-            raise NotFoundError(f"not found: {_error_text(resp)}", 404)
-        if not resp.ok:
-            raise JiraError(
-                f"{method} {path} failed with {resp.status_code}: {_error_text(resp)}",
-                resp.status_code,
-            )
+        resp = self.send(
+            method,
+            path,
+            writes=self.is_write(method, path),
+            params=params,
+            body=body,
+            files=files,
+            headers=headers,
+            stream=raw,
+        )
+        if resp is None:
+            return {"id": DRY_RUN_ID, "key": DRY_RUN_ID, "dryRun": True}
         if raw:
             return resp
         if not resp.content:
@@ -178,21 +111,6 @@ class JiraClient:
             return resp.json()
         except ValueError:
             return resp.text
-
-    def _plan(
-        self,
-        method: str,
-        path: str,
-        params: dict[str, Any],
-        body: Any,
-        files: dict[str, Any] | None,
-    ) -> Any:
-        names = [str(getattr(f[1], "name", f[0])) for f in (files or {}).values()]
-        planned = PlannedRequest(method.upper(), path, params, body, [Path(n).name for n in names])
-        self.planned.append(planned)
-        if self.on_plan:
-            self.on_plan(planned)
-        return {"id": DRY_RUN_ID, "key": DRY_RUN_ID, "dryRun": True}
 
     def get(self, path: str, **params: Any) -> Any:
         """GET a JSON resource."""
@@ -329,17 +247,3 @@ class JiraClient:
                 handle.write(chunk)
                 written += len(chunk)
         return written
-
-
-def _error_text(resp: requests.Response) -> str:
-    try:
-        data = resp.json()
-    except ValueError:
-        return resp.text[:300] or resp.reason
-    if not isinstance(data, dict):
-        return json.dumps(data)[:300]
-    messages = list(data.get("errorMessages") or [])
-    messages += [f"{k}: {v}" for k, v in (data.get("errors") or {}).items()]
-    if not messages and data.get("message"):
-        messages.append(str(data["message"]))
-    return "; ".join(messages) or resp.reason

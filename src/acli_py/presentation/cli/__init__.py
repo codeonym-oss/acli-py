@@ -1,7 +1,5 @@
 """The `acli-py` command line."""
 
-from __future__ import annotations
-
 from typing import Annotated
 
 import typer
@@ -13,6 +11,7 @@ from acli_py.presentation.cli import (
     auth,
     config_cmd,
     filters,
+    guide,
     helpers,
     history,
     interactive,
@@ -22,11 +21,13 @@ from acli_py.presentation.cli import (
     project,
 )
 from acli_py.presentation.cli.common import close_clients, state
+from acli_py.presentation.cli.products import raw
+from acli_py.presentation.cli.products.group import Everyday, guide_option, product_apps
 
 app = typer.Typer(
     name="acli-py",
-    help="A friendly command line for Jira Cloud. Every change can be previewed with "
-    "[bold]--dry-run[/].",
+    help="One command line for every Atlassian product: `acli-py PRODUCT COMMAND`. Every change "
+    "can be previewed with [bold]--dry-run[/].",
     no_args_is_help=True,
     rich_markup_mode="rich",
     cls=helpers.AliasGroup,
@@ -39,27 +40,42 @@ issue.app.add_typer(issue_parts.attachment_app, name="attachment")
 issue.app.add_typer(issue_parts.watcher_app, name="watcher")
 issue.app.add_typer(issue_parts.worklog_app, name="worklog")
 
+JIRA = Everyday(
+    {
+        "issue": issue.app,
+        "project": project.app,
+        "board": agile.board_app,
+        "sprint": agile.sprint_app,
+        "filter": filters.filter_app,
+        "dashboard": misc.dashboard_app,
+        "field": filters.field_app,
+        "user": misc.user_app,
+        "meta": misc.meta_app,
+        "git": helpers.git_app,
+    },
+    {"standup": helpers.standup},
+)
+
 app.add_typer(auth.app, name="auth", rich_help_panel="Setup")
 app.add_typer(config_cmd.app, name="config", rich_help_panel="Setup")
-app.add_typer(issue.app, name="issue", rich_help_panel="Work")
-app.add_typer(project.app, name="project", rich_help_panel="Work")
-app.add_typer(agile.board_app, name="board", rich_help_panel="Work")
-app.add_typer(agile.sprint_app, name="sprint", rich_help_panel="Work")
-app.add_typer(filters.filter_app, name="filter", rich_help_panel="Work")
-app.command("log", rich_help_panel="Work")(history.log)
-app.command("undo", rich_help_panel="Work")(history.undo)
-app.command("standup", rich_help_panel="Helpers")(helpers.standup)
-app.add_typer(helpers.git_app, name="git", rich_help_panel="Helpers")
-app.add_typer(helpers.alias_app, name="alias", rich_help_panel="Helpers")
-app.add_typer(misc.dashboard_app, name="dashboard", rich_help_panel="Work")
-app.add_typer(filters.field_app, name="field", rich_help_panel="Site")
-app.add_typer(misc.user_app, name="user", rich_help_panel="Site")
-app.add_typer(misc.meta_app, name="meta", rich_help_panel="Site")
-app.command("api", rich_help_panel="Site")(misc.api)
-app.command("tui", rich_help_panel="Interactive")(interactive.tui)
+app.add_typer(helpers.alias_app, name="alias", rich_help_panel="Setup")
+for name, group in product_apps(JIRA).items():
+    if name == "jira":
+        # acli's name for issues, for muscle memory.
+        group.add_typer(issue.app, name="workitem", hidden=True)
+    group.command("tui", rich_help_panel="Interactive")(
+        interactive.tui if name == "jira" else interactive.console_of(name)
+    )
+    group.command("shell", rich_help_panel="Interactive")(interactive.shell_of(name))
+    app.add_typer(group, name=name, rich_help_panel="Products")
+app.command("find", rich_help_panel="Any product")(raw.find)
+app.command("api", rich_help_panel="Any product")(raw.api)
+app.command("graphql", rich_help_panel="Any product")(raw.graphql)
+app.command("log", rich_help_panel="Any product")(history.log)
+app.command("undo", rich_help_panel="Any product")(history.undo)
+app.command("tui", rich_help_panel="Interactive")(interactive.console)
 app.command("shell", rich_help_panel="Interactive")(interactive.shell)
-# acli's name for issues, for muscle memory.
-app.add_typer(issue.app, name="workitem", hidden=True)
+app.command("guide", rich_help_panel="Help")(guide.guide)
 
 
 def version_callback(value: bool) -> None:
@@ -85,8 +101,9 @@ def main(
         typer.Option("--account", help="Use this saved account (email@site) for one command."),
     ] = None,
     debug: Annotated[
-        bool, typer.Option("--debug", help="Print every HTTP request Jira answers.")
+        bool, typer.Option("--debug", help="Print every HTTP request and its answer.")
     ] = False,
+    guide: Annotated[bool, guide_option("start")] = False,
     version: Annotated[
         bool | None,
         typer.Option(
@@ -94,7 +111,7 @@ def main(
         ),
     ] = None,
 ) -> None:
-    """Start with [bold]acli-py auth login[/], then use [bold]acli-py issue[/], [bold]sprint[/]…."""
+    """Start with [bold]acli-py auth login[/] and [bold]acli-py guide[/]."""
     state.dry_run, state.debug, state.account = dry_run, debug, account
     state.sites.clear()
     ctx.call_on_close(close_clients)

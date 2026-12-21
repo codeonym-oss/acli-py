@@ -2,13 +2,11 @@ from __future__ import annotations
 
 import pytest
 
+from acli_py.infrastructure.http import AuthError, HttpError, NotFoundError
 from acli_py.infrastructure.jira.client import (
     API,
     DRY_RUN_ID,
-    AuthError,
     JiraClient,
-    JiraError,
-    NotFoundError,
     normalize_url,
     site_host,
 )
@@ -64,7 +62,7 @@ def test_errors_are_typed(fake, jira):
     good = JiraClient(url, fake_jira.EMAIL, fake_jira.TOKEN)
     with pytest.raises(NotFoundError, match="DEMO-999"):
         good.issue("DEMO-999")
-    with pytest.raises(JiraError, match="summary"):
+    with pytest.raises(HttpError, match="summary"):
         good.post(f"{API}/issue", {"fields": {"project": {"key": "DEMO"}}})
     good.close()
 
@@ -80,7 +78,7 @@ def test_429_is_retried_even_for_post(client, jira):
 def test_502_is_not_retried_for_post(client, jira):
     client.session.adapters["http://"].max_retries.backoff_factor = 0  # type: ignore[attr-defined]
     jira.fail_next[:] = [502]
-    with pytest.raises(JiraError, match="502"):
+    with pytest.raises(HttpError, match="502"):
         client.post(f"{API}/issue", {"fields": {"project": {"key": "DEMO"}, "summary": "s"}})
     assert len(jira.log) == 1
     jira.fail_next[:] = [502]

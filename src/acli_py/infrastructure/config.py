@@ -26,9 +26,18 @@ CONFIG_VERSION = 1
 # The defaults `acli-py config set` accepts, and what each one means.
 SETTINGS = {
     "project": "Project key used when a command needs one and none is given.",
-    "issue-type": "Issue type `acli-py issue create` uses when --type is omitted.",
+    "issue-type": "Issue type `acli-py jira issue create` uses when --type is omitted.",
     "board": "Board id used by sprint commands when --board is omitted.",
     "editor": "Editor for --editor (else $VISUAL, then $EDITOR).",
+    "space": "Confluence space key used when --space is omitted.",
+    "workspace": "Bitbucket workspace used when --workspace is omitted.",
+    "repo": "Bitbucket repository used when --repo is omitted.",
+    "trello-board": "Trello board id used when --board is omitted.",
+    "service-desk": "Service desk id or project key used when --desk is omitted.",
+    "org-id": "Atlassian organization id, for admin, teams and scim.",
+    "statuspage-id": "Statuspage page id used when --page-id is omitted.",
+    "scim-directory-id": "Directory id for user provisioning (scim).",
+    "automation-product": "Whose automation rules: jira (the default) or confluence.",
 }
 
 
@@ -92,12 +101,21 @@ class Account:
 
 
 @dataclass
+class ProductKey:
+    """A key of its own for one product (Trello, Bitbucket, admin…): who, and where it is kept."""
+
+    user: str = ""
+    token_backend: str = ""
+
+
+@dataclass
 class Config:
-    """Every account, which one is active, and the user's defaults."""
+    """Every account, which one is active, the products' own keys, and the user's defaults."""
 
     active: str | None = None
     accounts: dict[str, Account] = field(default_factory=dict)
     defaults: dict[str, str] = field(default_factory=dict)
+    keys: dict[str, ProductKey] = field(default_factory=dict)
 
     @property
     def path(self) -> Path:
@@ -129,7 +147,11 @@ class Config:
         accounts = {
             name: Account.from_json(value) for name, value in data.get("accounts", {}).items()
         }
-        return cls(data.get("active"), accounts, dict(data.get("defaults", {})))
+        keys = {
+            name: ProductKey(value.get("user", ""), value.get("token_backend", ""))
+            for name, value in data.get("keys", {}).items()
+        }
+        return cls(data.get("active"), accounts, dict(data.get("defaults", {})), keys)
 
     def save(self) -> None:
         """Write config.json atomically, owner-only."""
@@ -138,5 +160,6 @@ class Config:
             "active": self.active,
             "accounts": {name: asdict(account) for name, account in self.accounts.items()},
             "defaults": self.defaults,
+            "keys": {name: asdict(key) for name, key in self.keys.items()},
         }
         write_private_file(self.path, json.dumps(data, indent=2) + "\n")

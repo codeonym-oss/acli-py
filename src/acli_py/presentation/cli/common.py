@@ -31,6 +31,7 @@ from acli_py.application.queries.issue_columns import Template
 from acli_py.application.queries.search_issues.query import SearchIssues
 from acli_py.bootstrap import (
     Account,
+    Atlassian,
     Config,
     Site,
     build_bus,
@@ -65,7 +66,7 @@ class State:
     dry_run: bool = False
     debug: bool = False
     account: str | None = None
-    sites: list[Site] = field(default_factory=list)
+    sites: list[Site | Atlassian] = field(default_factory=list)
 
 
 state = State()
@@ -365,7 +366,7 @@ def close_clients() -> None:
             count = len(site.planned)
             output.errors.print(
                 f"[bold magenta]DRY RUN[/] {count} change{'s' if count != 1 else ''} "
-                "planned, nothing was sent to Jira."
+                "planned, nothing was sent."
             )
         site.close()
 

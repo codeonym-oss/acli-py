@@ -6,6 +6,8 @@ import importlib.util
 from pathlib import Path
 from typing import Any
 
+from acli_py.domain.rest.products import PRODUCTS
+
 ROOT = Path(__file__).resolve().parents[1]
 
 
@@ -27,23 +29,12 @@ def test_command_reference_is_up_to_date(capsys):
 
 def test_every_group_is_in_the_reference():
     index = (ROOT / "docs" / "commands" / "index.md").read_text(encoding="utf-8")
-    for group in (
-        "auth",
-        "config",
-        "issue",
-        "project",
-        "board",
-        "sprint",
-        "filter",
-        "field",
-        "api",
-        "log",
-        "undo",
-        "standup",
-        "git",
-        "alias",
-    ):
-        assert f"\n{group}\n" in index
+    for name in ("auth", "config", "find", "api", "graphql", "log", "undo", "alias", "guide"):
+        assert f"\n{name}\n" in index
+    for of in PRODUCTS:
+        assert f"\n{of.key}/index\n" in index
+        page = ROOT / "docs" / "commands" / of.key / "index.md"
+        assert "\napi\n" in page.read_text(encoding="utf-8")
 
 
 def _snippets(path: Path) -> list[str]:
@@ -74,8 +65,8 @@ def test_documented_commands_and_options_exist():
         index = 0
         while index < len(words):
             word = words[index]
-            if word == "…" or (command is root and word.startswith("@")):
-                return None  # "and so on", or an alias: whatever it runs
+            if word in ("…", "PRODUCT") or (command is root and word.startswith("@")):
+                return None  # "and so on", any product, or an alias: whatever it runs
             if word.startswith("-") and not word[1:2].isdigit():
                 param = option(command, word.split("=", 1)[0]) or option(root, word)
                 if param is None:

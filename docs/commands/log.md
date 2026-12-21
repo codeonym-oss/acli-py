@@ -6,7 +6,7 @@
 
 List the changes you made, newest first, with the ids `acli-py undo` takes.
 
-Every command and bulk run that changed Jira is kept in the audit log (dry runs aren't).
+Every command and bulk run that changed something is kept in the audit log (dry runs aren't).
 
 ```text
 acli-py log [OPTIONS]

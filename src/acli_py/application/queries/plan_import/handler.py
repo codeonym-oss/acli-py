@@ -87,7 +87,7 @@ def _mapping(rows: tuple[Mapping[str, Any], ...], fields: IssueFields) -> dict[s
     if unknown:
         raise ValueError(
             f"No field is called {', '.join(repr(c) for c in unknown)}: rename or drop "
-            "those columns (acli-py field list shows the names)."
+            "those columns (acli-py jira field list shows the names)."
         )
     return mapping
 

@@ -1,19 +1,20 @@
 # Interactive: the TUI, the shell and smart queries
 
-`acli-py` has two interactive ways in, and both understand the same query language.
+`acli-py` has three interactive ways in.
 
-- `acli-py tui` is a full-screen issue browser: search as you type, read an issue beside the list,
+- `acli-py jira tui` is a full-screen issue browser: search as you type, read an issue beside the list,
   and change it without leaving.
+- `acli-py tui` is a console for every product: find an operation, fill in its form, run it.
 - `acli-py shell` is a prompt for every `acli-py` command. It completes commands, options and your
   site's own values.
 
-## The TUI
+## The issue browser
 
 ```sh
-acli-py tui                                  # your open work
-acli-py tui '@me is:open sort:-priority'     # start from a query
-acli-py tui --view "Current sprint"          # or from a view
-acli-py -n tui                               # a dry run: try everything, nothing is sent
+acli-py jira tui                                  # your open work
+acli-py jira tui '@me is:open sort:-priority'     # start from a query
+acli-py jira tui --view "Current sprint"          # or from a view
+acli-py -n jira tui                               # a dry run: try everything, nothing is sent
 ```
 
 ![The acli-py TUI: views, the issue list and the detail pane](../_static/tui.svg)
@@ -57,16 +58,41 @@ line. `Enter` runs the query.
 Views are saved in `views.json` next to your config (`acli-py config path`). The TUI and the shell
 share the query history.
 
-## Smart queries
-
-Smart queries are short and forgiving, and they compile to JQL. They work in the TUI, the
-shell, and `acli-py issue search`:
+## The console
 
 ```sh
-acli-py issue search '@me is:open #web sort:-priority'
-acli-py issue search 'p:DEMO s:progress updated:7d "login fails"'
-acli-py issue search '-#legacy t:bug,story is:sprint'
-acli-py issue search --syntax              # every term
+acli-py tui                  # every product
+acli-py tui bitbucket        # or acli-py bitbucket tui
+acli-py -n tui               # a dry run: nothing is sent
+```
+
+![The console: found operations, a form, and the answer](../_static/console.svg)
+
+On the left is every operation, by product and resource. What only reads is plain, what changes
+data is yellow, and what deletes is red. Picking one opens its form: the required fields first,
+then the body, then what is optional. The answer comes as a table and as JSON.
+
+| Key | Does |
+|---|---|
+| `/` | Search the operations by words |
+| `Ctrl+T` | Go to the tree |
+| `Enter` | Open an operation, or one row of an answer as JSON |
+| `Ctrl+R` | Run the operation; a change asks first |
+| `q` | Quit |
+
+Changes go through the same confirmation and audit log as commands do. Creating one thing goes
+ahead without asking.
+
+## Smart queries
+
+Smart queries are short and forgiving, and they compile to JQL. They work in the issue browser, the
+shell, and `acli-py jira issue search`:
+
+```sh
+acli-py jira issue search '@me is:open #web sort:-priority'
+acli-py jira issue search 'p:DEMO s:progress updated:7d "login fails"'
+acli-py jira issue search '-#legacy t:bug,story is:sprint'
+acli-py jira issue search --syntax              # every term
 ```
 
 | Term | Meaning |
@@ -96,24 +122,28 @@ drops every issue that has no labels at all. `-#legacy` compiles to
 `(labels != legacy OR labels is EMPTY)`, which is what you meant.
 
 Anything containing `=`, `~`, `in (` or `ORDER BY` is sent as JQL unchanged. Pass `--raw` to
-`acli-py issue search` to never treat the query as a smart query.
+`acli-py jira issue search` to never treat the query as a smart query.
 
 ## The shell
 
 ```console
 $ acli-py shell
 acli-py shell: type a command without 'acli-py'. Tab completes; 'help' lists commands.
-acli-py> issue transition DEMO-1 --to <Tab>
+acli-py> jira issue transition DEMO-1 --to <Tab>
                                  In Progress
                                  Done
-acli-py> issue search 'status = Done AND assignee = cur<Tab>
+acli-py> jira issue search 'status = Done AND assignee = cur<Tab>
 acli-py> dry-run on
-acli-py (dry run)> issue edit --jql 'labels = old' --remove-label old -y
+acli-py (dry run)> jira issue edit --jql 'labels = old' --remove-label old -y
 ```
+
+`acli-py confluence shell` starts inside a product, where its name can be left out: `page list`
+instead of `confluence page list`. Every other command still works by its full name.
 
 Completion walks the real command tree, so it knows every command, option and choice. Values
 come from your site: issue keys (`DEMO-` then Tab), projects, statuses, issue types,
-priorities, labels and people. Inside a quoted query after `issue search` or `--jql`, it
+priorities, labels and people. For the REST operations, it completes the values each parameter
+is documented to take. Inside a quoted query after `issue search` or `--jql`, it
 completes JQL and smart queries. The grey suggestion after the cursor comes from your history.
 
 | Command | Does |
@@ -121,7 +151,9 @@ completes JQL and smart queries. The grey suggestion after the cursor comes from
 | any `acli-py` command | Runs it, with or without the leading `acli-py` |
 | `help [COMMAND]` | Help for everything, or for one command |
 | `dry-run on` / `off` | Make every following command a dry run (or stop) |
-| `tui [QUERY]` | Open the TUI; you come back to the shell when you quit |
+| `tui [PRODUCT]` | Open the console; you come back to the shell when you quit |
+| `jira tui [QUERY]` | Open the issue browser |
+| `PRODUCT shell` / `shell` | Move into a product / back out |
 | `clear` / `exit` | Clear the screen / leave (or `Ctrl+D`) |
 
 The history is kept in `shell-history` next to your config. Lines containing an API token

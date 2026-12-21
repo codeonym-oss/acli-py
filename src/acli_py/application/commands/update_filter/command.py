@@ -26,7 +26,7 @@ class UpdateFilter(Command[Changed]):
     def __post_init__(self) -> None:
         """Refuse a change that changes nothing."""
         if all(getattr(self, f) is None for f in FIELDS):
-            raise ValueError("Nothing to change. See acli-py filter update --help.")
+            raise ValueError("Nothing to change. See acli-py jira filter update --help.")
 
     @property
     def item(self) -> str:

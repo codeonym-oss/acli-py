@@ -1,9 +1,11 @@
 """Write the command reference in docs/commands from the CLI itself.
 
-Each top-level command group gets one page (`docs/commands/issue.md`, …) listing every command
-under it with its usage, description and options. Pages are fully generated: edit the help texts
-in `src/acli_py/presentation/cli/`, then run this script. `--check` changes nothing and exits 1
-when a page is out of date, as the tests do.
+Each root command gets one page. Each product gets a folder: its guide (`index.md`), a page per
+everyday command or group, listing every command with its usage, description and options, and
+`api.md`, a table of every REST operation in the catalog (their options are in `--help` and
+`--schema`). Pages are fully generated: edit the help texts in `src/acli_py/presentation/cli/` or
+the guides beside it, then run this script. `--check` changes nothing and exits 1 when a page is
+out of date, as the tests do.
 
     uv run python scripts/cli_docs.py [--check]
 """
@@ -13,12 +15,18 @@ from __future__ import annotations
 import sys
 from enum import Enum
 from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 import typer
 from rich.text import Text
 
+from acli_py.bootstrap import operations
+from acli_py.domain.rest.products import PRODUCTS, Product
+from acli_py.presentation import guides
 from acli_py.presentation.cli import app
+
+if TYPE_CHECKING:
+    from acli_py.domain.rest.operation import Operation
 
 ROOT = Path(__file__).resolve().parents[1]
 PAGES = ROOT / "docs" / "commands"
@@ -110,29 +118,75 @@ def command_section(path: str, command: Command, level: int) -> list[str]:
     return lines
 
 
-def group_page(name: str, group: Command) -> str:
-    """Return the page for a top-level group (or a single top-level command)."""
+def group_page(path: list[str], group: Command) -> str:
+    """Return the page for a command group, or a single command."""
+    name = " ".join(path)
     lines = [HEADER, "", f"# acli-py {name}", ""]
     if not hasattr(group, "commands"):
         return "\n".join(lines + command_section(name, group, 2)).rstrip() + "\n"
     lines += [_plain(group.help), "", ""]
 
-    def walk(command: Command, path: list[str]) -> None:
+    def walk(command: Command, at: list[str]) -> None:
         for sub_name, sub in command.commands.items():
             if sub.hidden:
                 continue
+            here = " ".join([*at, sub_name])
             if hasattr(sub, "commands"):
-                lines.extend(
-                    [f"## `acli-py {' '.join([*path, sub_name])}`", "", _plain(sub.help), "", ""]
-                )
-                walk(sub, [*path, sub_name])
+                lines.extend([f"## `acli-py {here}`", "", _plain(sub.help), "", ""])
+                walk(sub, [*at, sub_name])
             else:
-                lines.extend(
-                    command_section(" ".join([*path, sub_name]), sub, 3 if len(path) > 1 else 2)
-                )
+                lines.extend(command_section(here, sub, 2 + len(at) - len(path)))
 
-    walk(group, [name])
+    walk(group, path)
     return "\n".join(lines).rstrip() + "\n"
+
+
+def _plain_cell(text: str) -> str:
+    """Return a table cell of text that isn't ours: nothing in it is markup."""
+    return _cell(text).replace("<", "&lt;").replace("*", "\\*").replace("_", "\\_")
+
+
+def api_page(of: Product, found: tuple[Operation, ...]) -> str:
+    """Return a product's REST operations as tables, one per group."""
+    lines = [
+        HEADER,
+        "",
+        f"# acli-py {of.key} api",
+        "",
+        f"Every {of.title} REST operation, run as `acli-py {of.key} api GROUP OPERATION`. Add "
+        "`--help` for its parameters, or `--schema` for them as JSON.",
+        "",
+        f"[Atlassian's reference]({of.docs_url})",
+        "",
+    ]
+    group = None
+    for operation in found:
+        if operation.group != group:
+            group = operation.group
+            lines += ["", f"## {group}", "", "| Operation | What it does | REST |", "|---|---|---|"]
+        note = " (deprecated)" if operation.deprecated else ""
+        lines.append(
+            f"| `{operation.name}` | {_plain_cell(operation.summary)}{note} "
+            f"| `{operation.method} {operation.path}` |"
+        )
+    return "\n".join(lines) + "\n"
+
+
+def product_pages(of: Product, group: Command) -> dict[Path, str]:
+    """Return a product's pages: its index, its everyday commands, its operations."""
+    folder = PAGES / of.key
+    made = {folder / "api.md": api_page(of, operations().of(of.key))}
+    toc = []
+    for name, command in group.commands.items():
+        if command.hidden or name == "api":
+            continue
+        made[folder / f"{name}.md"] = group_page([of.key, name], command)
+        toc.append(name)
+    intro = [HEADER, "", guides.read(of.key), "", "## Commands", ""]
+    intro += [f"`acli-py {of.key} --guide` prints the guide above.", ""]
+    intro += ["```{toctree}", ":maxdepth: 1", "", *toc, "api", "```", ""]
+    made[folder / "index.md"] = "\n".join(intro)
+    return made
 
 
 def pages() -> dict[Path, str]:
@@ -140,12 +194,13 @@ def pages() -> dict[Path, str]:
     root: Command = typer.main.get_command(app)
     result: dict[Path, str] = {}
     toc: list[str] = []
-    commands = root.commands.items()
-    # Groups first, in the order `acli-py --help` shows them; single commands (api) last.
-    for name, command in sorted(commands, key=lambda item: not hasattr(item[1], "commands")):
-        if command.hidden:
+    for of in PRODUCTS:
+        result |= product_pages(of, root.commands[of.key])
+        toc.append(f"{of.key}/index")
+    for name, command in root.commands.items():
+        if command.hidden or f"{name}/index" in toc:
             continue
-        result[PAGES / f"{name}.md"] = group_page(name, command)
+        result[PAGES / f"{name}.md"] = group_page([name], command)
         toc.append(name)
     index = [
         HEADER,
@@ -165,7 +220,7 @@ def pages() -> dict[Path, str]:
         ):
             names = ", ".join(f"`{n}`" for n in sorted(param.opts, key=len))
             index.append(f"| {names} | {_cell(_plain(param.help))} |")
-    index += ["", "```{toctree}", ":maxdepth: 2", "", *toc, "```", ""]
+    index += ["", "```{toctree}", ":maxdepth: 1", "", *toc, "```", ""]
     result[PAGES / "index.md"] = "\n".join(index)
     return result
 
@@ -182,7 +237,7 @@ def main(argv: list[str]) -> int:
             if not check:
                 path.parent.mkdir(parents=True, exist_ok=True)
                 path.write_text(text, encoding="utf-8")
-    extra = [p for p in PAGES.glob("*.md") if p not in wanted]
+    extra = [p for p in PAGES.rglob("*.md") if p not in wanted]
     for path in extra:
         stale.append(path)
         if not check:
