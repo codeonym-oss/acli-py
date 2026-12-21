@@ -30,7 +30,7 @@ class RunOperation(Command[Answer]):
         return Change(
             "",
             (self.key,),
-            f"({operation.method} {self.call.shown_url()})",
+            f"({operation.method} {self.call.shown_url()}{self.call.shown_query()})",
             subject=operation.summary or operation.name,
             adds=operation.adds,
             destructive=operation.destructive,

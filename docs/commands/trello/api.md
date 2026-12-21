@@ -176,7 +176,7 @@ Every Trello REST operation, run as `acli-py trello api GROUP OPERATION`. Add `-
 | `bulk-accept-set-of-organizations-to-enterprise` | Bulk accept a set of organizations to an Enterprise | `GET /enterprises/{id}/organizations/bulk/{idOrganizations}` |
 | `create-auth-token-for-enterprise` | Create an auth Token for an Enterprise | `POST /enterprises/{id}/tokens` |
 | `deactivate-member-of-enterprise` | Deactivate a Member of an Enterprise | `PUT /enterprises/{id}/members/{idMember}/deactivated` |
-| `decline-enterprise-join-requests-from-one-organization-or-bulk-list-of-organizations` | Decline enterpriseJoinRequests from one organization or a bulk list of organizations | `PUT /enterprises/${id}/enterpriseJoinRequest/bulk` |
+| `decline-enterprise-join-requests-from-one-organization-or-bulk-list-of-organizations` | Decline enterpriseJoinRequests from one organization or a bulk list of organizations | `PUT /enterprises/{id}/enterpriseJoinRequest/bulk` |
 | `delete-organization-from-enterprise` | Delete an Organization from an Enterprise | `DELETE /enterprises/{id}/organizations/{idOrg}` |
 | `get-auditlog-data-for-enterprise` | Get auditlog data for an Enterprise | `GET /enterprises/{id}/auditlog` |
 | `get-bulk-list-of-organizations-that-can-be-transferred-to-enterprise` | Get a bulk list of organizations that can be transferred to an enterprise | `GET /enterprises/{id}/transferrable/bulk/{idOrganizations}` |

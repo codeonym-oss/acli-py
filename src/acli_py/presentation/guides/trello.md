@@ -5,6 +5,10 @@
     acli-py config set trello-board BOARD_ID
 
     acli-py trello board view                    # the lists and their cards
+    acli-py trello list list
+    acli-py trello list create Blocked
+    acli-py trello card list --list Doing
+    acli-py trello card view CARD
     acli-py trello card create "Fix login" --list Doing --due 2027-01-15
     acli-py trello card move CARD --to Done
     acli-py trello card comment CARD "Shipped"

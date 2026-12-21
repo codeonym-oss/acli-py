@@ -13,9 +13,11 @@ from acli_py.domain.rest.products import PRODUCTS, Product
 from acli_py.presentation import guides, output
 from acli_py.presentation.cli.products import (
     admin,
+    assets,
     bitbucket,
     confluence,
-    service,
+    jsm,
+    ops,
     statuspage,
     trello,
 )
@@ -42,11 +44,9 @@ EVERYDAY = {
         },
         {"search": confluence.search},
     ),
-    "jsm": Everyday(
-        {"desk": service.desk_app, "request": service.request_app, "queue": service.queue_app}
-    ),
-    "ops": Everyday({"alert": service.alert_app, "schedule": service.schedule_app}),
-    "assets": Everyday({"object": service.object_app, "schema": service.schema_app}),
+    "jsm": Everyday({"desk": jsm.desk_app, "request": jsm.request_app, "queue": jsm.queue_app}),
+    "ops": Everyday({"alert": ops.alert_app, "schedule": ops.schedule_app}),
+    "assets": Everyday({"object": assets.object_app, "schema": assets.schema_app}),
     "bitbucket": Everyday(
         {
             "repo": bitbucket.repo_app,

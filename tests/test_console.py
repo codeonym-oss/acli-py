@@ -121,6 +121,33 @@ def test_a_dry_run_shows_the_request_and_sends_nothing(atlassian):
     assert atlassian.requests == []
 
 
+def test_files_are_sent_from_the_form(atlassian, tmp_path):
+    picture = tmp_path / "me.png"
+    picture.write_bytes(b"PNG")
+    app = console(None)
+    atlassian.answers |= {
+        "POST site/rest/api/3/project/P/avatar2": {"id": "1"},
+        "POST bitbucket/repositories/a/b/src": 204,
+    }
+    by_name = {o.path: o for o in operations().everything() if o.method == "POST"}
+
+    async def steps(pilot):
+        await app.show_operation(by_name["/rest/api/3/project/{projectIdOrKey}/avatar2"])
+        await fill(app, pilot, projectIdOrKey="P", File=str(picture))
+        await pilot.press("ctrl+r")
+        await until(pilot, lambda: state(app) == "Done.")
+        assert atlassian.writes()[-1].raw == b"PNG"
+        await app.show_operation(by_name["/repositories/{workspace}/{repo_slug}/src"])
+        await fill(app, pilot, workspace="a", repo_slug="b", File=f"img/me.png={picture}")
+        await pilot.press("ctrl+r")
+        await until(pilot, lambda: isinstance(app.screen, ConfirmScreen))
+        await pilot.press("y")
+        await until(pilot, lambda: len(atlassian.writes()) == 2)
+        assert b'name="img/me.png"' in atlassian.writes()[-1].raw
+
+    drive(app, steps)
+
+
 def test_what_is_wrong_shows_on_the_state_line(atlassian):
     app = console()
 

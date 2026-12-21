@@ -50,7 +50,9 @@ acli-py auth logout [ACCOUNT] [OPTIONS]
 
 ## `acli-py auth status`
 
-List saved accounts (the active one is marked ●) and the products with their own key.
+List the accounts (the active one is marked ●) and the products with their own key.
+
+An account given by ACLI_PY_SITE, ACLI_PY_EMAIL and ACLI_PY_API_TOKEN is the active one.
 
 ```text
 acli-py auth status [OPTIONS]

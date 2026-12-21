@@ -14,6 +14,7 @@ if TYPE_CHECKING:
     from acli_py.domain.rest.operation import Operation, Param
 
 HOLE = re.compile(r"\{(\w+)\}")
+SHOWN_QUERY = 200
 
 
 class CallError(ValueError):
@@ -24,8 +25,8 @@ class CallError(ValueError):
 class Call:
     """One request: an operation, what fills its path, its query, headers, body and files.
 
-    `files` maps a form field to the path of the file to send; for an operation taking raw
-    bytes the field is ''. `form` are the text fields sent beside them.
+    `files` are form fields with the path of the file to send in each; for an operation taking
+    raw bytes the field is ''. `form` are the text fields beside them, a list sent field by field.
     """
 
     operation: Operation
@@ -33,8 +34,8 @@ class Call:
     query: Mapping[str, Any] = field(default_factory=dict)
     headers: Mapping[str, str] = field(default_factory=dict)
     body: Any = None
-    files: Mapping[str, str] = field(default_factory=dict)
-    form: Mapping[str, str] = field(default_factory=dict)
+    files: Sequence[tuple[str, str]] = ()
+    form: Mapping[str, Any] = field(default_factory=dict)
 
     def page(self, values: Mapping[str, Any]) -> Call:
         """Return the call for another page: `values` go in the query, or where it takes them."""
@@ -53,6 +54,21 @@ class Call:
         """Return the names of the query parameters and body fields the operation takes."""
         fields = self.operation.body.fields if self.operation.body else ()
         return frozenset(p.name for p in (*self.operation.params, *fields) if p.where != "path")
+
+    def first_page(self) -> int:
+        """Return the number the first page goes by: most APIs count from 1, some from 0."""
+        return 0 if any(p.name == "page" and p.default == "0" for p in self.operation.params) else 1
+
+    def shown_query(self) -> str:
+        """Return the query for questions, as '?groupId=g1&accountId=u1', cut when it is long."""
+        pairs = [
+            f"{name}={each}"
+            for name, value in self.query.items()
+            for each in (value if isinstance(value, list) else [value])
+        ]
+        text = " ".join("&".join(pairs).split())
+        text = text[: SHOWN_QUERY - 1] + "…" if len(text) > SHOWN_QUERY else text
+        return f"?{text}" if text else ""
 
     def shown_url(self) -> str:
         """Return the path as far as it is known, for questions and logs: '/issue/DEMO-1'."""
@@ -148,12 +164,13 @@ def build_call(
     *,
     fields: Mapping[str, Any] | None = None,
     body: Any = None,
-    files: Mapping[str, str] | None = None,
+    files: Sequence[tuple[str, str]] = (),
     supplied: Sequence[str] = (),
 ) -> Call:
     """Return the call, checked: `values` are its parameters by name, None meaning not given.
 
-    The body is `body` with `fields` (dotted names) set in it. `supplied` are the parameters
+    The body is `body` with `fields` (dotted names) set in it, None being JSON's null. A required
+    parameter with a default is sent as that when it isn't given. `supplied` are the parameters
     someone else fills in later (the cloud id), so their absence is fine.
     """
     if unknown := set(values) - {p.name for p in operation.params}:
@@ -164,6 +181,8 @@ def build_call(
     missing: list[str] = []
     for param in operation.params:
         value = values.get(param.name)
+        if value is None and param.required and param.default:
+            value = param.default
         if value is None or value in ((), []):
             if param.required and param.name not in supplied:
                 missing.append(param.name)
@@ -182,14 +201,18 @@ def build_call(
             query[param.name] = sent(value)
     if missing:
         raise CallError(f"{operation.id} needs {', '.join(missing)}")
-    files = dict(files or {})
-    fields = {k: v for k, v in (fields or {}).items() if v is not None}
+    fields = fields or {}
     if operation.body and operation.body.is_form:
         given = {**(body or {}), **fields}
-        form = {k: str(sent(v)) for k, v in given.items()}
-        if need := [f.name for f in operation.body.files if f.required and f.name not in files]:
+        form = {
+            k: [str(sent(each)) for each in v] if isinstance(v, (list, tuple)) else str(sent(v))
+            for k, v in given.items()
+            if v is not None  # a form can't say null
+        }
+        sending = {name for name, _ in files}
+        if need := [f.name for f in operation.body.files if f.required and f.name not in sending]:
             raise CallError(f"{operation.id} needs a file: --file {need[0]}=PATH")
-        return Call(operation, path, query, headers, files=files, form=form)
+        return Call(operation, path, query, headers, files=tuple(files), form=form)
     if fields:
         if body is not None and not isinstance(body, dict):
             raise CallError("fields can only be set in a body that is a JSON object")
@@ -202,4 +225,4 @@ def build_call(
         raise CallError(
             f"{operation.id} needs a body" + (f" with {names}" if names else "") + ": see --schema"
         )
-    return Call(operation, path, query, headers, body, files)
+    return Call(operation, path, query, headers, body, tuple(files))

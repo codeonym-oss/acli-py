@@ -30,6 +30,7 @@ acli-py api GET members/me -P trello
 | `-d`, `--data` `TEXT` |  | The whole body as JSON, or @file, or '-' for stdin. Other options are set in it. |
 | `-F`, `--field` `TEXT` |  | Set a body field: NAME=TEXT, or NAME:=JSON. Dots go inside: body.value='<p>Hi</p>'. |
 | `-q`, `--query` `TEXT` |  | Query parameter KEY=VALUE. |
+| `-l`, `--limit` `INTEGER` |  | Show at most this many, over as many pages as it takes (default: one page). |
 | `-A`, `--all` |  | Fetch every page, ignoring --limit. |
 | `--out-file` `PATH` |  | Save the answer to this file. |
 | `-n`, `--dry-run` |  | Show what would change without changing anything. Reads still run. |

@@ -22,7 +22,7 @@ operation names or fields: `find` and `--schema` work offline and need no login.
 1. Preview: `--dry-run` prints the requests and sends nothing. Everything is read as usual, so a
    wrong id or a missing permission to read shows up already.
 2. Run it with `--yes`. Without a terminal, a change that would have asked is refused instead.
-   Creating a single thing never asks.
+   Creating a single thing goes ahead, unless it may replace what is there.
 3. `acli-py log --json` lists what was changed. `acli-py undo ID` reverses Jira edits,
    assignments and transitions; other products' changes are logged but can't be undone.
 

@@ -24,7 +24,6 @@ from acli_py.bootstrap import (
     build_api_bus,
     open_atlassian,
     operations,
-    token_of,
 )
 from acli_py.domain.rest.answers import Answer
 from acli_py.domain.rest.call import Call, build_call
@@ -33,6 +32,7 @@ from acli_py.domain.rest.products import product
 from acli_py.presentation import output
 from acli_py.presentation.cli.common import (
     TerminalConfirmer,
+    account_token,
     env_flag,
     fail,
     pick_account,
@@ -66,7 +66,7 @@ class ApiSession:
         *,
         fields: Mapping[str, Any] | None = None,
         body: Any = None,
-        files: Mapping[str, str] | None = None,
+        files: Sequence[tuple[str, str]] = (),
     ) -> Call:
         """Return a call to an operation (or its id), complete and checked."""
         found = operations().find(operation) if isinstance(operation, str) else operation
@@ -87,8 +87,8 @@ class ApiSession:
         all_pages: bool = False,
         save_to: Path | None = None,
     ) -> AnswerView:
-        """Read through an operation, following its pages as far as asked."""
-        call = self.call(operation, values, fields=fields)
+        """Read through an operation, following its pages; fields that are None aren't sent."""
+        call = self.call(operation, values, fields=_given(fields))
         return self.send(ReadOperation(call, limit, all_pages, save_to))
 
     def run(
@@ -98,10 +98,10 @@ class ApiSession:
         *,
         fields: Mapping[str, Any] | None = None,
         body: Any = None,
-        files: Mapping[str, str] | None = None,
+        files: Sequence[tuple[str, str]] = (),
     ) -> AnswerView:
-        """Change something through an operation, asking first."""
-        call = self.call(operation, values, fields=fields, body=body, files=files)
+        """Change something through an operation, asking first; None fields aren't sent."""
+        call = self.call(operation, values, fields=_given(fields), body=body, files=files)
         return AnswerView(self.send(RunOperation(call)))
 
     def setting(self, name: str, given: str | None, option: str) -> str:
@@ -115,15 +115,14 @@ class ApiSession:
         return value
 
 
+def _given(fields: Mapping[str, Any] | None) -> dict[str, Any]:
+    return {name: value for name, value in (fields or {}).items() if value is not None}
+
+
 def site_account(config: Config) -> tuple[Account, str]:
     """Return the site account to use and its token, or fail saying how to log in."""
     account = pick_account(config)
-    token = token_of(account)
-    if not token:
-        raise fail(
-            f"No API token saved for {escape(account.name)}. Run [bold]acli-py auth login[/] again."
-        )
-    return account, token
+    return account, account_token(account)
 
 
 def connect_api(
@@ -202,7 +201,13 @@ def show(
         fields = [(escape(k), escape(v)) for k, v in view.details()]
         output.console.print(output.details("Answer", fields))
     if view.more:
-        output.info("There are more: pass [bold]--limit N[/] or [bold]--all[/].")
+        output.info("There may be more: pass [bold]--all[/] or a bigger [bold]--limit[/].")
+
+
+def show_done(view: AnswerView, done: str) -> None:
+    """Say that a change is made, unless it was only planned."""
+    if not view.answer.planned:
+        output.success(done)
 
 
 def _show_bytes(content: bytes, kind: str) -> None:

@@ -24,7 +24,7 @@ These have keys of their own:
     acli-py auth login --product admin           # an organization API key
     acli-py auth login --product scim
 
-`acli-py auth status --check` tries them all.
+`acli-py auth status --check` tries them all (SCIM's can't be tried: it has nothing to ask for).
 
 ## Defaults
 

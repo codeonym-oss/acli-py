@@ -24,13 +24,11 @@ from acli_py.bootstrap import (
 from acli_py.domain.rest.products import PRODUCTS, Product, SignIn
 from acli_py.domain.rest.products import product as find_product
 from acli_py.presentation import output
-from acli_py.presentation.cli.common import JsonOpt, connect, fail, guarded
+from acli_py.presentation.cli.common import JsonOpt, connect, env_account, fail, guarded
 from acli_py.presentation.cli.products.session import ApiSession, connect_api
 from acli_py.presentation.output import Column, Format
 
 app = typer.Typer(help="Log in, log out, and switch between accounts.", no_args_is_help=True)
-
-TOKEN_URL = "https://id.atlassian.com/manage-profile/security/api-tokens"
 
 OWN_KEYS = tuple(p for p in PRODUCTS if p.own_key)
 ProductOpt = Annotated[
@@ -88,7 +86,7 @@ def login(
     if token_stdin:
         token = sys.stdin.read()
     if not token:
-        output.info(f"Create a token at {TOKEN_URL}")
+        output.info(f"Create a token at {find_product('jira').token_url}")
         token = Prompt.ask("API token", password=True, console=output.errors)
     token, email = token.strip(), email.strip()
     if not token:
@@ -158,11 +156,10 @@ def logout(
         output.success(f"Logged out of {chosen_product.title}")
         return
     if everyone:
-        for each in OWN_KEYS:
-            if forget_product(config, each):
-                output.success(f"Logged out of {each.title}")
-                everyone = False  # something was forgotten, so no account at all is fine
-        if not config.accounts and not everyone:
+        forgotten = [each for each in OWN_KEYS if forget_product(config, each)]
+        for each in forgotten:
+            output.success(f"Logged out of {each.title}")
+        if forgotten and not config.accounts:
             return
         chosen = list(config.accounts.values())
     elif account:
@@ -190,12 +187,17 @@ def status(
     ] = False,
     as_json: JsonOpt = False,
 ) -> None:
-    """List saved accounts (the active one is marked ●) and the products with their own key."""
+    """List the accounts (the active one is marked ●) and the products with their own key.
+
+    An account given by ACLI_PY_SITE, ACLI_PY_EMAIL and ACLI_PY_API_TOKEN is the active one.
+    """
     config = Config.load()
     keys = {p: who for p in OWN_KEYS if (who := product_credential(config, p))}
-    if not config.accounts and not keys:
+    given = env_account()
+    accounts = [*([given] if given else []), *config.accounts.values()]
+    active = given or config.account
+    if not accounts and not keys:
         raise fail("Not logged in. Run [bold]acli-py auth login[/].")
-    accounts = list(config.accounts.values())
     if as_json:
         output.print_json(
             [
@@ -205,7 +207,7 @@ def status(
                     "email": a.email,
                     "name": a.display_name,
                     "accountId": a.account_id,
-                    "active": a.name == config.active,
+                    "active": a is active,
                 }
                 for a in accounts
             ]
@@ -215,7 +217,7 @@ def status(
     output.emit(
         accounts,
         [
-            Column("", lambda a: "●" if a.name == config.active else "", style="green"),
+            Column("", lambda a: "●" if a is active else "", style="green"),
             Column("Site", lambda a: a.host, style="bold"),
             Column("Email", lambda a: a.email),
             Column("Name", lambda a: a.display_name),
@@ -232,6 +234,8 @@ def status(
             if of.check:
                 _check(connect_api(), of)
                 output.success(f"The key for {of.title} is valid")
+            else:
+                output.info(f"{of.title} has nothing to check a key with")
         if not accounts:
             return
         session = connect()

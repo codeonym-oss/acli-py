@@ -7,7 +7,6 @@ from typing import Annotated
 import typer
 from rich.markup import escape
 
-from acli_py.presentation import output
 from acli_py.presentation.cli.common import (
     AllOpt,
     DryRunOpt,
@@ -18,7 +17,7 @@ from acli_py.presentation.cli.common import (
     fmt,
     guarded,
 )
-from acli_py.presentation.cli.products.session import connect_api, show
+from acli_py.presentation.cli.products.session import connect_api, show, show_done
 
 org_app = typer.Typer(help="Organizations your key manages.", no_args_is_help=True)
 user_app = typer.Typer(help="People in the organization.", no_args_is_help=True)
@@ -52,10 +51,10 @@ def user_list(
     out: OutputOpt = None,
 ) -> None:
     """List or search the organization's users."""
-    values = {"orgId": org, "directoryId": directory, "searchTerm": text}
     view = connect_api().read(
-        "admin/users/get-directory-users", values, limit=limit, all_pages=all_pages
-    )
+        "admin/users/search-directory-users", {"orgId": org, "directoryId": directory},
+        fields={"searchTerm": text}, limit=limit, all_pages=all_pages,
+    )  # fmt: skip
     columns = ("accountId", "Name=name", "Email=email", "Status=accountStatus")
     show(view, fmt(as_json, chosen=out), columns)
 
@@ -73,8 +72,7 @@ def user_suspend(
     values = {"orgId": org, "directoryId": directory, "accountId": account}
     session = connect_api(dry_run, yes=yes)
     view = session.run("admin/users/suspend-user-access-in-directory", values)
-    if not view.answer.planned:
-        output.success(f"Suspended {escape(account)}")
+    show_done(view, f"Suspended {escape(account)}")
 
 
 @user_app.command("restore")
@@ -90,8 +88,7 @@ def user_restore(
     values = {"orgId": org, "directoryId": directory, "accountId": account}
     session = connect_api(dry_run, yes=yes)
     view = session.run("admin/users/restore-user-access-in-directory", values)
-    if not view.answer.planned:
-        output.success(f"Restored {escape(account)}")
+    show_done(view, f"Restored {escape(account)}")
 
 
 @group_app.command("list")
@@ -106,8 +103,10 @@ def group_list(
     out: OutputOpt = None,
 ) -> None:
     """List or search groups."""
-    values = {"orgId": org, "directoryId": directory, "searchTerm": text}
-    view = connect_api().read("admin/groups/get-groups", values, limit=limit, all_pages=all_pages)
+    view = connect_api().read(
+        "admin/groups/search-directory-groups", {"orgId": org, "directoryId": directory},
+        fields={"searchTerm": text}, limit=limit, all_pages=all_pages,
+    )  # fmt: skip
     show(view, fmt(as_json, chosen=out), ("id", "Name=name", "Description=description"))
 
 
@@ -123,27 +122,11 @@ def group_members(
     out: OutputOpt = None,
 ) -> None:
     """List who is in a group."""
-    values = {"orgId": org, "directoryId": directory, "groupIds": [group]}
     view = connect_api().read(
-        "admin/users/get-directory-users", values, limit=limit, all_pages=all_pages
-    )
+        "admin/users/search-directory-users", {"orgId": org, "directoryId": directory},
+        fields={"groupIds": [group]}, limit=limit, all_pages=all_pages,
+    )  # fmt: skip
     show(view, fmt(as_json, chosen=out), ("accountId", "Name=name", "Email=email"))
-
-
-def _membership(
-    operation: str, done: str, group: str, account: str, directory: str, org: str | None,
-    dry_run: bool, yes: bool,
-) -> None:  # fmt: skip
-    values = {"orgId": org, "directoryId": directory, "groupId": group}
-    fields = None
-    if operation == "add-user-to-group":
-        fields = {"accountId": account}
-    else:
-        values["accountId"] = account
-    session = connect_api(dry_run, yes=yes)
-    view = session.run(f"admin/groups/{operation}", values, fields=fields)
-    if not view.answer.planned:
-        output.success(f"{done} {escape(account)}")
 
 
 @group_app.command("add")
@@ -157,7 +140,10 @@ def group_add(
     yes: YesOpt = False,
 ) -> None:
     """Put a user in a group."""
-    _membership("add-user-to-group", "Added", group, account, directory, org, dry_run, yes)
+    values = {"orgId": org, "directoryId": directory, "groupId": group}
+    session = connect_api(dry_run, yes=yes)
+    view = session.run("admin/groups/add-user-to-group", values, fields={"accountId": account})
+    show_done(view, f"Added {escape(account)}")
 
 
 @group_app.command("remove")
@@ -171,7 +157,9 @@ def group_remove(
     yes: YesOpt = False,
 ) -> None:
     """Take a user out of a group."""
-    _membership("remove-user-from-group", "Removed", group, account, directory, org, dry_run, yes)
+    values = {"orgId": org, "directoryId": directory, "groupId": group, "accountId": account}
+    view = connect_api(dry_run, yes=yes).run("admin/groups/remove-user-from-group", values)
+    show_done(view, f"Removed {escape(account)}")
 
 
 @guarded

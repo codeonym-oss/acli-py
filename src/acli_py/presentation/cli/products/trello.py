@@ -22,7 +22,7 @@ from acli_py.presentation.cli.common import (
     guarded,
     read_text,
 )
-from acli_py.presentation.cli.products.session import ApiSession, connect_api, show
+from acli_py.presentation.cli.products.session import ApiSession, connect_api, show, show_done
 
 board_app = typer.Typer(help="Boards.", no_args_is_help=True)
 list_app = typer.Typer(help="A board's lists.", no_args_is_help=True)
@@ -193,12 +193,6 @@ def card_create(
 def _update(card: str, values: dict[str, Any], done: str, dry_run: bool, yes: bool) -> None:
     session = connect_api(dry_run, yes=yes)
     show_done(session.run("trello/cards/update-card", {"id": ref(card), **values}), done)
-
-
-def show_done(view: AnswerView, done: str) -> None:
-    """Say that a change is made, unless it was only planned."""
-    if not view.answer.planned:
-        output.success(done)
 
 
 @card_app.command("edit")

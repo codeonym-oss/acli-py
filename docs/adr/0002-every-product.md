@@ -34,7 +34,9 @@ of the package, so `find`, `--help` and `--schema` work offline.
 `acli-py PRODUCT COMMAND` are everyday commands: hand-written, in `cli/products/`, on top of
 catalog operations. `acli-py PRODUCT api GROUP OPERATION` is everything. An everyday command earns
 its place by doing more than its operation: Markdown, names instead of ids, a version number
-taken care of.
+taken care of. It reads the API's own JSON: a view for each of the operations would be the work
+that the catalog saves, so ADR 0001's rule that front ends never see raw JSON holds for Jira's
+use cases only.
 
 Jira's commands moved under `acli-py jira` with the others. The old paths are gone rather than
 kept as aliases: two spellings of every command would stay for good.
@@ -44,6 +46,9 @@ kept as aliases: two spellings of every command would stay for good.
 A dry run and the confirmation hinge on whether an operation writes. `GET` reads and everything
 else writes, except those named in `scripts/build_catalog.py`: searches that are `POST`s, and
 `GET`s that act. An operation nobody has classified is therefore held back rather than sent.
+
+Creating one thing goes ahead without asking. The script marks each `create-…` operation so,
+except those it names as able to replace what is there, or to create many things at once.
 
 ## Consequences
 

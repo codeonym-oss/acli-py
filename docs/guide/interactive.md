@@ -81,7 +81,7 @@ then the body, then what is optional. The answer comes as a table and as JSON.
 | `q` | Quit |
 
 Changes go through the same confirmation and audit log as commands do. Creating one thing goes
-ahead without asking.
+ahead without asking, unless it may replace what is there.
 
 ## Smart queries
 

@@ -11,7 +11,6 @@ from __future__ import annotations
 import inspect
 import json
 import keyword
-import re
 from collections.abc import Callable, Iterator, Mapping
 from dataclasses import dataclass
 from pathlib import Path
@@ -26,9 +25,9 @@ from acli_py.application.commands.run_operation.command import RunOperation
 from acli_py.application.queries.read_operation.query import ReadOperation
 from acli_py.application.queries.read_operation.view import AnswerView
 from acli_py.bootstrap import operations
-from acli_py.domain.rest.answers import page_size_param
+from acli_py.domain.rest.answers import page_size_param, turns_pages
 from acli_py.domain.rest.call import CallError, assignments
-from acli_py.domain.rest.operation import Operation, Param
+from acli_py.domain.rest.operation import Operation, Param, option_name
 from acli_py.domain.rest.products import Product, product
 from acli_py.presentation import output
 from acli_py.presentation.cli.common import (
@@ -98,12 +97,6 @@ MostOpt = Annotated[
 # ── building a command from an operation ─────────────────────────────────────
 
 
-def option_name(name: str) -> str:
-    """Return a parameter's name as an option: 'issueIdOrKey' → 'issue-id-or-key'."""
-    text = re.sub(r"([a-z0-9])([A-Z])", r"\1-\2", name)
-    return re.sub(r"[^a-z0-9]+", "-", text.lower()).strip("-") or "value"
-
-
 @dataclass(frozen=True)
 class Slot:
     """One parameter as the command takes it: its Python name, and its option."""
@@ -161,7 +154,7 @@ def explain(param: Param) -> str:
         parts.append(f"One of: {', '.join(param.choices)}.")
     if param.default and param.default not in param.help:
         parts.append(f"(default: {param.default})")
-    if param.required and param.where != "path":
+    if param.must_be_given and param.where != "path":
         parts.append("(required)")
     return escape(" ".join(p for p in parts if p))
 
@@ -201,13 +194,16 @@ def example(operation: Operation, slotted: list[Slot]) -> str:
     words = [operation.command]
     words += [s.option.upper().replace("-", "_") for s in slotted if s.argument]
     for slot in slotted:
-        if not slot.argument and slot.param.required and slot.param.where != "path":
+        if not slot.argument and slot.param.must_be_given and slot.param.where != "path":
             value = {"boolean": "", "integer": " 1", "number": " 1.5", "object": " '{…}'"}.get(
                 slot.param.item_type, f" {slot.param.choices[0] if slot.param.choices else '…'}"
             )
             words.append(f"--{slot.option}{value}")
-    if operation.body and (files := operation.body.files):
-        words.append(f"--file {files[0].name}=PATH")
+    if operation.body and (operation.body.is_form or operation.body.is_file):
+        files = operation.body.files
+        if files or not operation.body.fields:
+            name = files[0].name if files else "NAME"
+            words.append("--file PATH" if operation.body.is_file else f"--file {name}=PATH")
     if operation.reads:
         words.append("--json")
     return " ".join(words)
@@ -248,20 +244,28 @@ def body_from(data: str | None) -> Any:
         raise CallError(f"--data is not valid JSON: {error}") from None
 
 
-def files_from(operation: Operation, given: list[str] | None) -> dict[str, str]:
-    """Return the files to send by form field; a bare PATH goes in the operation's file field."""
+def files_from(operation: Operation, given: list[str] | None) -> list[tuple[str, str]]:
+    """Return the files to send, each with its form field.
+
+    A bare PATH goes in the operation's file field, or in one of the file's own name when the
+    form takes any; it is the whole body when there is no form.
+    """
     if not given:
-        return {}
+        return []
     body = operation.body
     names = [f.name for f in body.files] if body else []
-    found: dict[str, str] = {}
+    found: list[tuple[str, str]] = []
     for item in given:
         name, equals, path = item.partition("=")
         if not equals or (name not in names and Path(item).exists()):
-            name, path = (names[0] if names else "file") if body and body.is_form else "", item
+            name, path = "", item
+            if body and body.is_form:
+                name = names[0] if names else Path(item).name
         if not Path(path).is_file():
             raise CallError(f"no file called {path!r}")
-        found[name] = path
+        found.append((name, path))
+    if len(found) > 1 and not (body and body.is_form):
+        raise CallError(f"{operation.id} takes one file")
     return found
 
 
@@ -271,7 +275,7 @@ def pages(operation: Operation) -> bool:
     accepts = frozenset(p.name for p in (*operation.params, *fields))
     return bool(
         page_size_param(accepts)
-        or accepts & {"cursor", "startAt", "start", "nextPageToken"}
+        or turns_pages(accepts)
         or (operation.product == "bitbucket" and operation.name.startswith("list-"))
     )
 

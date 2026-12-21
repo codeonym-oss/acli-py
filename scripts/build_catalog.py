@@ -9,8 +9,10 @@ console and `acli-py find` are all built from these files; nothing is fetched at
 
 `SOURCES` says where each spec lives and what its paths are relative to. A GET reads and anything
 else is a change (asked about, and held back by a dry run), except for the POSTs that only read
-(`READING_POSTS`) and the GETs that do change something (`WRITING_GETS`): check a new one with
-Atlassian's documentation before adding it to either.
+(`READING_POSTS`) and the GETs that do change something (`WRITING_GETS`). A POST named `create-…`
+goes ahead without asking, except those that may replace something or make many things at once
+(`ASKING_CREATES`). `UPLOADS` are the forms a spec only describes in words. Check a new entry with
+Atlassian's documentation before adding it to any of them.
 """
 
 from __future__ import annotations
@@ -26,6 +28,8 @@ from typing import Any
 
 import requests
 
+from acli_py.domain.rest.products import BY_KEY
+
 ROOT = Path(__file__).resolve().parents[1]
 CATALOG = ROOT / "src" / "acli_py" / "infrastructure" / "atlassian" / "catalog"
 CLOUD = "https://developer.atlassian.com/cloud"
@@ -34,6 +38,7 @@ HELP_LENGTH = 400  # a parameter's help
 DESCRIPTION_LENGTH = 900
 TEMPLATE_LENGTH = 2500
 TEMPLATE_DEPTH = 4
+NUMBER = re.compile(r"-?\d+(\.\d+)?")
 
 Json = dict[str, Any]
 
@@ -120,7 +125,7 @@ READING_POSTS = frozenset(
             /rest/v1/rule/manual/search /rest/v1/template/search /rest/v1/rule/summary""",
         "confluence": """
             /content/convert-ids-to-types /user/access/check-access-by-email
-            /wiki/rest/api/content/{id}/permission/check""",
+            /users-bulk /wiki/rest/api/content/{id}/permission/check""",
         "bitbucket": """
             /repositories/{workspace}/{repo_slug}/commits
             /repositories/{workspace}/{repo_slug}/commits/{revision}
@@ -146,6 +151,33 @@ WRITING_GETS = frozenset(
         "trello /enterprises/{id}/organizations/bulk/{idOrganizations}",
     )
 )
+
+# "product path" of each `create-…` POST that may replace what is there, or creates many things.
+ASKING_CREATES = frozenset(
+    (
+        "jira /rest/api/3/issue/bulk",
+        "jira /rest/api/3/issue/{issueIdOrKey}/remotelink",
+        "jira /rest/api/3/statuses",
+        "jira /rest/api/3/workflows/create",
+        "confluence /databases/{id}/entries",
+        "bitbucket /repositories/{workspace}/{repo_slug}/commit/{commit}/statuses/build",
+        "bitbucket /repositories/{workspace}/{repo_slug}/src",
+        "trello /boards/{id}/calendarKey/generate",
+        "trello /boards/{id}/emailKey/generate",
+        "trello /members/{id}/avatar",
+        "focus /focus/v1/funds/benefit-item/bulk",
+        "focus /focus/v1/funds/cost-item/bulk",
+    )
+)
+
+# "product path" of each upload whose spec leaves the form out, and its file fields. With none,
+# the fields are named by the caller (Bitbucket's are the paths in the repository).
+UPLOADS: dict[str, list[Json]] = {
+    "bitbucket /repositories/{workspace}/{repo_slug}/downloads": [
+        {"name": "files", "type": "file", "required": True}
+    ],
+    "bitbucket /repositories/{workspace}/{repo_slug}/src": [],
+}
 
 
 # ── reading specs ────────────────────────────────────────────────────────────
@@ -334,6 +366,8 @@ def field(spec: Spec, name: str, node: Json, *, required: bool, text: str | None
         entry["required"] = True
     if choices := [str(c) for c in inner.get("enum") or [] if c is not None]:
         entry["choices"] = choices
+        if kind in ("integer", "number") and not all(NUMBER.fullmatch(c) for c in choices):
+            entry["type"] = "string"  # "top", "bottom" or a number
     default = schema.get("default")
     if default not in (None, "", [], {}) and not isinstance(default, (dict, list)):
         entry["default"] = str(default).lower() if isinstance(default, bool) else str(default)
@@ -379,15 +413,13 @@ def body(spec: Spec, node: Json | None) -> Json | None:
         entry["required"] = True
     schema = spec.schema(content[kind].get("schema"))
     required = set(schema.get("required") or [])
-    if type_of(spec, schema).startswith("["):
-        entry["list"] = True
     fields = [
         field(spec, name, child, required=name in required, text=None)
         for name, child in (schema.get("properties") or {}).items()
         if not spec.follow(child).get("readOnly")
     ]
     if kind == "multipart/form-data":
-        # A part without fields in the spec, or typed as an object of Java's file, is the file.
+        # A form without fields in the spec, or a part typed as an object of Java's, is the file.
         fields = [{**f, "type": "file"} if "object" in f["type"] else f for f in fields]
         fields = fields or [{"name": "file", "type": "file", "required": True}]
         if any(f["name"] == "file" for f in fields):  # Confluence types the text parts so too
@@ -413,7 +445,7 @@ def compile_operation(spec: Spec, source: Source, method: str, path: str, item: 
         "group": group_name(source, path, node.get("tags") or []),
         "name": operation_name(source, method, path, node),
         "method": method.upper(),
-        "url": source.base + path,
+        "url": source.base + path.replace("${", "{"),  # one of Trello's is written ${id}
         "summary": summary or str(node.get("operationId") or f"{method.upper()} {path}"),
     }
     text = plain(node.get("description"), DESCRIPTION_LENGTH)
@@ -427,6 +459,9 @@ def compile_operation(spec: Spec, source: Source, method: str, path: str, item: 
         entry["reads"] = True
     if method == "get" and f"{source.product} {path}" in WRITING_GETS:
         entry["reads"] = False
+    creates = method == "post" and entry["name"].startswith("create-") and "reads" not in entry
+    if creates and f"{source.product} {path}" not in ASKING_CREATES:
+        entry["adds"] = True
     found: dict[tuple[str, str], Json] = {}
     uploads: list[Json] = []
     for raw in [*item.get("parameters", []), *node.get("parameters", [])]:
@@ -448,10 +483,14 @@ def compile_operation(spec: Spec, source: Source, method: str, path: str, item: 
         if made["type"].startswith("[") and param.get("explode") is False:
             made["joined"] = True
         found[where, name] = made
-    for name in re.findall(r"\{(\w+)\}", path):
+    # What the base leaves open is asked for too, when a setting can answer (Automation's product).
+    settings = BY_KEY[source.product].settings
+    holes = [n for n in re.findall(r"\{(\w+)\}", source.base) if n in settings]
+    holes += re.findall(r"\{(\w+)\}", path)
+    for name in holes:
         if ("path", name) not in found:
             found["path", name] = {"name": name, "type": "string", "required": True, "in": "path"}
-    order = {name: n for n, name in enumerate(re.findall(r"\{(\w+)\}", path))}
+    order = {name: n for n, name in enumerate(holes)}
     in_path = sorted((p for (w, _), p in found.items() if w == "path"),
                      key=lambda p: order.get(p["name"], 99))  # fmt: skip
     params = [p for p in in_path if p["name"] in order]
@@ -459,8 +498,9 @@ def compile_operation(spec: Spec, source: Source, method: str, path: str, item: 
     if params:
         entry["params"] = params
     sent = body(spec, node.get("requestBody"))
-    if uploads and sent is None:
-        sent = {"type": "multipart/form-data", "fields": uploads}
+    uploads += UPLOADS.get(f"{source.product} {path}", []) if method == "post" else []
+    if sent is None and (uploads or (method == "post" and f"{source.product} {path}" in UPLOADS)):
+        sent = {"type": "multipart/form-data", **({"fields": uploads} if uploads else {})}
     if sent:
         entry["body"] = sent
     return entry
@@ -498,8 +538,8 @@ def main(argv: list[str]) -> int:
         specs = dict(zip(SOURCES, found, strict=True))
     products = compile_catalog(specs)
     known = {f"{s.product} {path}" for s in SOURCES for path in specs[s]["paths"]}
-    if gone := sorted((READING_POSTS | WRITING_GETS) - known):
-        print("READING_POSTS or WRITING_GETS name paths no spec has any more:", *gone, sep="\n  ")
+    if gone := sorted((READING_POSTS | WRITING_GETS | ASKING_CREATES | set(UPLOADS)) - known):
+        print("The lists above name paths no spec has any more:", *gone, sep="\n  ")
         return 1
     CATALOG.mkdir(parents=True, exist_ok=True)
     for product, entries in products.items():
