@@ -1,5 +1,21 @@
 # Changelog
 
+## [0.4.0](https://github.com/codeonym-oss/acli-py/compare/v0.3.1...v0.4.0) (2026-12-21)
+
+
+### ⚠ BREAKING CHANGES
+
+* Jira's commands moved under jira: acli-py issue list is now acli-py jira issue list, and saved command aliases need the same change. acli-py api asks before it changes anything, so scripts need --yes.
+
+### Features
+
+* every Atlassian product as acli-py PRODUCT COMMAND ([#59](https://github.com/codeonym-oss/acli-py/issues/59)) ([#60](https://github.com/codeonym-oss/acli-py/issues/60)) ([4d429c1](https://github.com/codeonym-oss/acli-py/commit/4d429c15d216fec01557d1ad2e9663355d4a249a))
+
+
+### Bug Fixes
+
+* what the review of the all-products change found ([#64](https://github.com/codeonym-oss/acli-py/issues/64)) ([#65](https://github.com/codeonym-oss/acli-py/issues/65)) ([7149b4f](https://github.com/codeonym-oss/acli-py/commit/7149b4fdb6cabf7449ec9ada073032c028d88fce))
+
 ## [0.3.1](https://github.com/codeonym-oss/acli-py/compare/v0.3.0...v0.3.1) (2026-11-03)
 
 
