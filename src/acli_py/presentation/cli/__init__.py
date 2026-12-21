@@ -60,9 +60,6 @@ app.add_typer(auth.app, name="auth", rich_help_panel="Setup")
 app.add_typer(config_cmd.app, name="config", rich_help_panel="Setup")
 app.add_typer(helpers.alias_app, name="alias", rich_help_panel="Setup")
 for name, group in product_apps(JIRA).items():
-    if name == "jira":
-        # acli's name for issues, for muscle memory.
-        group.add_typer(issue.app, name="workitem", hidden=True)
     group.command("tui", rich_help_panel="Interactive")(
         interactive.tui if name == "jira" else interactive.console_of(name)
     )

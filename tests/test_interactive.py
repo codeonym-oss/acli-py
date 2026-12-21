@@ -168,7 +168,6 @@ def test_command_list():
     listed = commands(ROOT)
     assert "jira issue comment add" in listed
     assert "tui" in listed
-    assert "jira workitem view" not in listed  # hidden alias
 
 
 def test_a_product_shell_needs_no_prefix(site, tmp_path, capsys):

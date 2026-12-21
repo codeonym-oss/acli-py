@@ -39,6 +39,7 @@ from acli_py.application.queries.read_operation.view import AnswerView, cell
 from acli_py.domain.rest.call import Call, CallError, build_call
 from acli_py.domain.rest.operation import Operation, Param
 from acli_py.domain.rest.products import PRODUCTS, product
+from acli_py.presentation.cli.products.operations import files_from
 from acli_py.presentation.tui.app import AskInModal
 
 if TYPE_CHECKING:
@@ -245,7 +246,7 @@ class Console(App[None]):
             notes.append(escape(operation.description))
         made: list[Any] = [Static("\n".join(notes))]
         params = [p for p in operation.params if p.name not in of.found]
-        needed = [p for p in params if p.required or p.where == "path"]
+        needed = [p for p in params if p.must_be_given or p.where == "path"]
         for param in needed:
             filled = of.settings.get(param.name)
             made += self._field(param, "value", f"else your {filled} setting" if filled else "")
@@ -254,6 +255,8 @@ class Console(App[None]):
             made.append(Label("Body", classes="section"))
             for field in sorted(body.fields, key=lambda f: not f.required):
                 made += self._field(field, "file" if field.item_type == "file" else "body")
+        if body and not body.files and (body.is_file or (body.is_form and not body.fields)):
+            made += self._field(Param("File", "file", "body"), "file")
         if (body and not body.is_form) or (body is None and not operation.reads):
             title = "Body as JSON (the fields above go into it)"
             made.append(Label(title, classes="section"))
@@ -271,9 +274,13 @@ class Console(App[None]):
     def _field(self, param: Param, kind: str, optional: str = "") -> list[Any]:
         key = f"field-{len(self.fields)}"
         self.fields[key] = (param, kind)
-        mark = " [red]*[/]" if param.required else ""
+        mark = " [red]*[/]" if param.must_be_given else ""
         about = f"  [dim]{escape(' '.join(param.help.split())[:160])}[/]" if param.help else ""
         placeholder = "path of a file" if kind == "file" else hint(param, optional=optional)
+        if kind == "file" and self.operation and self.operation.body:
+            body = self.operation.body
+            if body.is_form and not body.files:
+                placeholder = "NAME=path of a file"
         return [
             Label(f"[bold]{escape(param.name)}[/]{mark}{about}", classes="field"),
             Input(placeholder=placeholder, id=key),
@@ -284,10 +291,15 @@ class Console(App[None]):
         operation = self.operation
         if operation is None:
             raise CallError("pick an operation first")
-        given: dict[str, dict[str, Any]] = {"value": {}, "body": {}, "file": {}}
+        given: dict[str, dict[str, Any]] = {"value": {}, "body": {}}
+        files: list[str] = []
         for key, (param, kind) in self.fields.items():
             if text := self.query_one(f"#{key}", Input).value.strip():
-                given[kind][param.name] = text if kind == "file" else typed(param, text)
+                if kind == "file":
+                    named = operation.body and param in operation.body.files
+                    files.append(f"{param.name}={text}" if named else text)
+                else:
+                    given[kind][param.name] = typed(param, text)
         body = None
         if areas := self.query("#body"):
             text = areas.first(TextArea).text.strip()
@@ -297,8 +309,8 @@ class Console(App[None]):
                 raise CallError(f"the body is not valid JSON: {error}") from None
         of = product(operation.product)
         return build_call(
-            operation, given["value"], fields=given["body"], body=body, files=given["file"],
-            supplied=(*of.settings, *of.found),
+            operation, given["value"], fields=given["body"], body=body,
+            files=files_from(operation, files), supplied=(*of.settings, *of.found),
         )  # fmt: skip
 
     # ── running ──────────────────────────────────────────────────────────────

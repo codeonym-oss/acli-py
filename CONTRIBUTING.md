@@ -150,6 +150,8 @@ uv run python scripts/cli_docs.py
 
 Read the diff. The script knows which `POST`s only read (`READING_POSTS`) and which `GET`s write
 (`WRITING_GETS`): add new ones there, since a dry run holds back exactly what is marked as a write.
+A new `create-…` that may replace something, or creates many things at once, goes in
+`ASKING_CREATES`, or it is sent without asking.
 
 ### Adding an everyday command for a product
 
@@ -157,7 +159,9 @@ They live in `presentation/cli/products/`, one module per product, and are liste
 command there calls catalog operations by id, `session.read("trello/cards/get-card", {…})` or
 `session.run(…)`, which confirms, audits and dry-runs by itself. Give it `--dry-run` and `--yes`
 if it changes anything, add it to the product's guide in `presentation/guides/`, and test it in
-`tests/test_products.py`. `tests/test_guides.py` checks that each command in a guide exists.
+`tests/test_products.py`. `tests/test_guides.py` checks that each command in a guide exists, and that
+none is left out. Unlike Jira's, these commands read the API's own JSON, with `dig`: the catalog's
+operations have no views (see [ADR 0002](docs/adr/0002-every-product.md)).
 
 ### Adding a Jira command
 

@@ -10,7 +10,6 @@ import typer
 from acli_py.bootstrap import (
     Config,
     Site,
-    build_api_bus,
     build_bus,
     build_catalog,
     operations,
@@ -89,8 +88,7 @@ def run_console(product: str | None, dry_run: bool) -> None:
 
     session = connect_api(dry_run)
     session.atlassian.quiet()
-    bus = build_api_bus(session.atlassian)
-    Console(bus, operations(), product=product).run()
+    Console(session.bus, operations(), product=product).run()
 
 
 @guarded

@@ -109,7 +109,7 @@ class HttpClient:
         body: Any = None,
         content: bytes | None = None,
         form: dict[str, str] | None = None,
-        files: dict[str, Any] | None = None,
+        files: dict[str, Any] | list[tuple[str, Any]] | None = None,
         headers: dict[str, str] | None = None,
         stream: bool = False,
     ) -> requests.Response | None:
@@ -156,9 +156,10 @@ class HttpClient:
         path: str,
         params: dict[str, Any],
         body: Any,
-        files: dict[str, Any] | None,
+        files: dict[str, Any] | list[tuple[str, Any]] | None,
     ) -> None:
-        names = [str(getattr(f[1], "name", f[0])) for f in (files or {}).values()]
+        named = files.values() if isinstance(files, dict) else [f for _, f in files or ()]
+        names = [str(getattr(f[1], "name", f[0])) for f in named]
         # Jira's paths read best alone; another server's need its name.
         shown = path if self.name == "Jira" else f"{urlsplit(self.base_url).netloc}{path}"
         planned = PlannedRequest(method.upper(), shown, params, body, [Path(n).name for n in names])

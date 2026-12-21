@@ -2,10 +2,17 @@
 
 from __future__ import annotations
 
+import re
 from dataclasses import dataclass, field
 from typing import Any
 
 SAFE_METHODS = ("GET", "HEAD", "OPTIONS")
+
+
+def option_name(name: str) -> str:
+    """Return a parameter's name as an option: 'issueIdOrKey' → 'issue-id-or-key'."""
+    text = re.sub(r"([a-z0-9])([A-Z])", r"\1-\2", name)
+    return re.sub(r"[^a-z0-9]+", "-", text.lower()).strip("-") or "value"
 
 
 @dataclass(frozen=True)
@@ -34,6 +41,11 @@ class Param:
     def item_type(self) -> str:
         """Return the type of one value."""
         return self.type.strip("[]")
+
+    @property
+    def must_be_given(self) -> bool:
+        """Return whether a call can't do without a value for it: it has no default."""
+        return self.required and not self.default
 
     @classmethod
     def from_json(cls, data: dict[str, Any], where: str = "query") -> Param:
@@ -70,7 +82,6 @@ class Body:
     type: str
     required: bool = False
     fields: tuple[Param, ...] = ()
-    is_list: bool = False
     template: Any = field(default=None, compare=False)
 
     @property
@@ -82,6 +93,11 @@ class Body:
     def is_form(self) -> bool:
         """Return whether it is a form with files."""
         return self.type.startswith("multipart/")
+
+    @property
+    def is_file(self) -> bool:
+        """Return whether it can be the bytes of one file (an avatar)."""
+        return not self.is_json and not self.is_form
 
     @property
     def files(self) -> tuple[Param, ...]:
@@ -103,6 +119,7 @@ class Operation:
     params: tuple[Param, ...] = ()
     body: Body | None = None
     reads: bool = False
+    adds: bool = False  # only creates one thing, changing nothing that is there
     deprecated: bool = False
     experimental: bool = False
 
@@ -131,11 +148,6 @@ class Operation:
         """Return whether what it does can't be undone."""
         return self.method == "DELETE" and not self.reads
 
-    @property
-    def adds(self) -> bool:
-        """Return whether it only creates something, changing nothing that is there."""
-        return self.method == "POST" and self.name.startswith("create-")
-
     @classmethod
     def from_json(cls, product: str, data: dict[str, Any]) -> Operation:
         """Build from a line of the catalog."""
@@ -153,12 +165,12 @@ class Operation:
                 body["type"],
                 body.get("required", False),
                 tuple(Param.from_json(f, "body") for f in body.get("fields", ())),
-                body.get("list", False),
                 body.get("template"),
             )
             if body
             else None,
             reads=data.get("reads", data["method"] in SAFE_METHODS),
+            adds=data.get("adds", False),
             deprecated=data.get("deprecated", False),
             experimental=data.get("experimental", False),
         )

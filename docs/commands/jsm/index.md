@@ -3,7 +3,7 @@
 # Jira Service Management
 
     acli-py jsm desk list
-    acli-py config set service-desk 1
+    acli-py config set service-desk 1            # its id, or its project's key
     acli-py jsm desk types                       # what it takes, with their ids
     acli-py jsm request create -t 10 -s "New laptop" -d "Mine is broken"
     acli-py jsm request list --everyone

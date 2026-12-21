@@ -252,9 +252,8 @@ failed on.
 | `acli jira dashboard search` | `acli-py jira dashboard list` |
 
 Every `acli jira` command of acli 1.3.39 has an `acli-py` equivalent: the
-[full table](docs/guide/from-acli.md) goes flag by flag. `acli-py jira workitem …` is a hidden alias of
-`acli-py jira issue …`. Not ported: OAuth browser login (`--web`), which needs an Atlassian OAuth app,
-and acli's Rovo Dev commands.
+[full table](docs/guide/from-acli.md) goes flag by flag. Not ported: OAuth browser login (`--web`),
+which needs an Atlassian OAuth app, and acli's Rovo Dev commands.
 
 ## Configuration
 

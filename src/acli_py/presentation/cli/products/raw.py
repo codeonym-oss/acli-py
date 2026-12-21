@@ -6,6 +6,7 @@ import re
 from dataclasses import replace
 from pathlib import Path
 from typing import Annotated, Any
+from urllib.parse import parse_qsl
 
 import typer
 from rich.markup import escape
@@ -34,6 +35,7 @@ from acli_py.presentation.cli.common import (
 from acli_py.presentation.cli.products.operations import (
     DataOpt,
     FieldOpt,
+    MostOpt,
     OutFileOpt,
     body_from,
 )
@@ -84,6 +86,7 @@ def api(
     query: Annotated[
         list[str] | None, typer.Option("--query", "-q", help="Query parameter KEY=VALUE.")
     ] = None,
+    limit: MostOpt = None,
     all_pages: AllOpt = False,
     out_file: OutFileOpt = None,
     dry_run: DryRunOpt = False,
@@ -106,7 +109,9 @@ def api(
         raise fail(f"Unsupported method {escape(method)}.")
     values: dict[str, list[str]] = {}
     path, _, inline = path.partition("?")
-    for item in [*filter(None, inline.split("&")), *(query or [])]:
+    for key, value in parse_qsl(inline, keep_blank_values=True):  # escaped, as in any address
+        values.setdefault(key, []).append(value)
+    for item in query or []:
         key, sep, value = item.partition("=")
         if not sep:
             raise fail(f"--query takes KEY=VALUE, got {escape(item)!r}.")
@@ -117,7 +122,7 @@ def api(
         operation, values, fields=dict(assignments(fields or [])), body=body_from(data)
     )
     if operation.reads:
-        view = session.send(ReadOperation(call, all_pages=all_pages, save_to=out_file))
+        view = session.send(ReadOperation(call, limit, all_pages, out_file))
     else:
         view = AnswerView(session.send(RunOperation(call)))
     show(view, Format.json, save_to=out_file)

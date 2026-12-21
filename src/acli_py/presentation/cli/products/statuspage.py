@@ -18,7 +18,7 @@ from acli_py.presentation.cli.common import (
     fmt,
     guarded,
 )
-from acli_py.presentation.cli.products.session import connect_api, show
+from acli_py.presentation.cli.products.session import connect_api, show, show_done
 
 page_app = typer.Typer(help="Status pages.", no_args_is_help=True)
 incident_app = typer.Typer(help="Incidents.", no_args_is_help=True)
@@ -129,8 +129,7 @@ def incident_update(
     view = session.run(
         "statuspage/incidents/update-incident-patch", values, body={"incident": fields}
     )
-    if not view.answer.planned:
-        output.success(f"Updated {escape(incident)}")
+    show_done(view, f"Updated {escape(incident)}")
 
 
 @component_app.command("list")
@@ -164,5 +163,4 @@ def component_set(
         "statuspage/components/update-component-patch", values,
         body={"component": {"status": status}},
     )  # fmt: skip
-    if not view.answer.planned:
-        output.success(f"{escape(component)} is {escape(status)}")
+    show_done(view, f"{escape(component)} is {escape(status)}")

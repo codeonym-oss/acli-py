@@ -4,6 +4,8 @@ from __future__ import annotations
 
 import base64
 import json
+import re
+from pathlib import Path
 from typing import Any
 
 import pytest
@@ -11,6 +13,7 @@ import typer.main
 
 from acli_py.bootstrap import Config, operations
 from acli_py.domain.rest.products import BY_KEY
+from acli_py.presentation.cli import products
 from acli_py.presentation.cli.products.operations import build
 from tests.conftest import run_cli
 from tests.fake_atlassian import pages
@@ -130,7 +133,7 @@ def test_limit_and_all_follow_the_pages(atlassian):
     assert atlassian.requests[-1].query["cursor"] == ["b"]
     atlassian.answers[f"GET {V2}/spaces"] = first
     assert ok(*command, "--limit", "1", "--output", "keys").splitlines()[0] == "A"
-    assert "There are more" in ok(*command)
+    assert "There may be more" in ok(*command)
 
 
 def test_the_answer_is_saved_shown_or_refused_as_a_file(atlassian, tmp_path):
@@ -153,6 +156,118 @@ def test_failures_say_what_the_api_said(atlassian):
 
 
 # ── any endpoint, GraphQL, find ──────────────────────────────────────────────
+
+
+@pytest.mark.parametrize(
+    "command",
+    [
+        ["issues", "create-issues", "--data", '{"issueUpdates": []}'],
+        ["issue-remote-links", "create-or-update-remote-issue-link", "A-1", "--data", "{}"],
+    ],
+)
+def test_creating_many_or_replacing_asks(atlassian, command):
+    assert "Refusing without --yes" in refused("jira", "api", *command)
+    assert not atlassian.writes()
+
+
+def test_a_question_names_what_the_query_picks(atlassian):
+    out = refused("jira", "api", "groups", "remove-user-from-group",
+                  "--group-id", "g1", "--account-id", "u1")  # fmt: skip
+    assert "groupId=g1&accountId=u1" in out
+
+
+def test_a_field_is_cleared_with_null(atlassian):
+    atlassian.answers["PUT site/rest/api/3/issue/A-1"] = 204
+    ok("jira", "api", "issues", "edit-issue", "A-1", "--field", "fields.duedate:=null", "--yes")
+    assert atlassian.writes()[-1].body == {"fields": {"duedate": None}}
+
+
+def test_pages_that_count_from_zero(atlassian):
+    path = "GET trello/boards/b/actions"
+    atlassian.answers[path] = pages([{"id": "1"}], [{"id": "2"}], [])
+    out = ok("trello", "api", "boards", "get-actions-of-board", "b", "--all", "--json")
+    assert [each["id"] for each in json.loads(out)] == ["1", "2"]
+    assert [r.query.get("page") for r in atlassian.requests] == [None, ["1"], ["2"]]
+
+
+def test_an_api_that_ignores_the_page_ends_the_loop(atlassian):
+    atlassian.answers["GET trello/boards/b/actions"] = [{"id": "1"}]
+    out = ok("trello", "api", "boards", "get-actions-of-board", "b", "--all", "--json")
+    assert len(json.loads(out)) == 1
+    assert len(atlassian.requests) == 2
+
+
+def test_a_list_without_pages_is_asked_for_whole_or_said_to_be_cut(atlassian):
+    atlassian.answers["GET trello/boards/b/labels"] = [{"id": str(n)} for n in range(50)]
+    labels = ("trello", "api", "boards", "get-labels-on-board", "b")
+    ok(*labels, "--limit", "500")
+    assert atlassian.requests[-1].query["limit"] == ["500"]
+    assert "There may be more" in ok(*labels, "--all")
+
+
+def test_offset_and_after_pages(atlassian):
+    path = "site/rest/api/3/auditing/record"
+    atlassian.answers[f"GET {path}"] = pages(
+        {"offset": 0, "total": 3, "records": [{"id": 1}, {"id": 2}]},
+        {"offset": 2, "total": 3, "records": [{"id": 3}]},
+    )
+    out = ok("jira", "api", "audit-records", "get-audit-records", "--all", "--output", "keys")
+    assert out.split()[-3:] == ["1", "2", "3"]  # after a word on its being deprecated
+    ok("config", "set", "org-id", "o")
+    atlassian.answers["POST gateway/public/teams/v1/org/o/teams/t/members"] = pages(
+        {"results": [{"accountId": "a"}], "pageInfo": {"hasNextPage": True, "endCursor": "x"}},
+        {"results": [{"accountId": "b"}], "pageInfo": {"hasNextPage": False, "endCursor": "y"}},
+    )
+    out = ok("teams", "api", "teams-members", "fetch-members", "t", "--all", "--json")
+    assert [each["accountId"] for each in json.loads(out)] == ["a", "b"]
+    assert atlassian.requests[-1].body == {"after": "x"}
+
+
+def test_a_query_in_the_path_is_sent_as_written(atlassian):
+    atlassian.answers["GET site/rest/api/3/search/jql"] = {"issues": []}
+    ok("api", "GET", "search/jql?jql=project%20%3D%20A&fields=summary")
+    assert atlassian.requests[-1].query == {"jql": ["project = A"], "fields": ["summary"]}
+
+
+def test_a_required_parameter_with_a_default_can_be_left_out(atlassian):
+    path = "GET site/rest/servicedeskapi/request/H-1/attachment"
+    atlassian.answers[path] = {"values": [], "isLastPage": True}
+    ok("jsm", "api", "request", "get-attachments-for-request", "H-1")
+    assert atlassian.requests[-1].query == {"start": ["0"], "limit": ["50"]}
+
+
+def test_options_that_the_specs_get_wrong(atlassian):
+    atlassian.answers |= {
+        "GET gateway/automation/public/confluence/cloud-1/rest/v1/rule/summary": {"data": []},
+        "POST trello/lists": {"id": "l"},
+        "PUT site/rest/api/3/user/columns": {},
+        "PUT trello/enterprises/e/enterpriseJoinRequest/bulk": {},
+    }
+    ok("automation", "api", "rule-management", "list-rule-summaries", "--product", "confluence")
+    ok("trello", "api", "lists", "create-new-list",
+       "--name", "x", "--id-board", "b", "--pos", "top")  # fmt: skip
+    assert atlassian.writes()[-1].query["pos"] == ["top"]
+    ok("jira", "api", "users", "set-user-columns",
+       "--body-columns", "summary", "--body-columns", "status", "--yes")  # fmt: skip
+    assert atlassian.writes()[-1].raw == b"columns=summary&columns=status"
+
+
+def test_uploads(atlassian, tmp_path):
+    for name in ("a.txt", "b.txt"):
+        (tmp_path / name).write_text(f"in {name}")
+    a, b = str(tmp_path / "a.txt"), str(tmp_path / "b.txt")
+    atlassian.answers |= {f"POST {REPO}/downloads": 204, f"POST {REPO}/src": 204}
+    repo = ("--workspace", "acme", "--repo-slug", "api", "--yes")
+    ok("bitbucket", "api", "downloads", "upload-download-artifact",
+       "--file", a, "--file", b, *repo)  # fmt: skip
+    sent = atlassian.writes()[-1].raw
+    assert sent.count(b'name="files"') == 2
+    assert b"in a.txt" in sent
+    commit = ("bitbucket", "api", "source", "create-commit-by-uploading-file")
+    ok(*commit, "--file", f"docs/a.md={a}", "--file", b, *repo)
+    sent = atlassian.writes()[-1].raw
+    assert b'name="docs/a.md"' in sent
+    assert b'name="b.txt"' in sent
 
 
 def test_raw_api_reaches_any_product(atlassian):
@@ -196,7 +311,7 @@ def confluence(atlassian):
         f"GET {V2}/pages": {"results": [PAGE]},
         f"GET {V2}/pages/12": PAGE,
         f"GET {V2}/spaces/7/pages": {"results": [PAGE]},
-        f"GET {V2}/pages/12/children": {"results": [{"id": "13", "title": "Sub"}]},
+        f"GET {V2}/pages/12/direct-children": {"results": [{"id": "13", "title": "Sub"}]},
         f"POST {V2}/pages": PAGE,
         f"PUT {V2}/pages/12": PAGE,
         f"DELETE {V2}/pages/12": 204,
@@ -231,6 +346,23 @@ def test_appending_keeps_what_is_there(confluence):
     assert sent["title"] == "Notes"
     assert json.loads(sent["body"]["value"])["content"][0] == DOC["content"][0]
     assert len(json.loads(sent["body"]["value"])["content"]) == 2
+
+
+def test_the_editor_starts_from_what_it_will_send(confluence, monkeypatch):
+    opened = []
+
+    def editor(text, suffix, config):
+        opened.append((text, suffix))
+        return "More"
+
+    monkeypatch.setattr("acli_py.presentation.cli.products.confluence.edit_text", editor)
+    ok("confluence", "page", "edit", "12", "--append", "--editor", "--yes")
+    assert len(json.loads(confluence.writes()[-1].body["body"]["value"])["content"]) == 2
+    confluence.answers[f"GET {V2}/pages/12"] = {**PAGE, "body": {"storage": {"value": "<p>x</p>"}}}
+    ok("confluence", "page", "edit", "12", "--storage", "--editor", "--yes")
+    assert confluence.writes()[-1].body["body"] == {"representation": "storage", "value": "More"}
+    assert opened == [("", ".md"), ("<p>x</p>", ".xml")]
+    refused("confluence", "page", "edit", "12", "--storage", "--append", "--body", "x")
 
 
 def test_a_page_is_renamed_without_touching_its_text(confluence):
@@ -449,11 +581,13 @@ def test_service_desks(atlassian):
         f"POST {base}/request/H-1/comment": {},
     }  # fmt: skip
     assert "H" in ok("jsm", "desk", "list")
-    ok("config", "set", "service-desk", "1")
+    ok("config", "set", "service-desk", "h")  # a project key is as good as the id
     assert "Hardware" in ok("jsm", "desk", "types")
     assert "All" in ok("jsm", "queue", "list")
     assert ok("jsm", "queue", "issues", "7", "--output", "keys") == "H-1\n"
     assert ok("jsm", "request", "list", "--status", "all", "--output", "keys") == "H-1\n"
+    assert atlassian.requests[-1].query["serviceDeskId"] == ["1"]
+    assert "No service desk" in refused("jsm", "request", "list", "--desk", "NOPE")
     assert "takes open" in refused("jsm", "request", "list", "--status", "x")
     out = ok("jsm", "request", "view", "H-1")
     assert "Laptop" in out
@@ -505,7 +639,9 @@ def test_assets_finds_its_workspace(atlassian):
     assert atlassian.requests[-1].body == {"qlQuery": "objectType = Laptop"}
     assert "Bob" in ok("assets", "object", "view", "9")
     assert "IT" in ok("assets", "schema", "list")
+    assert atlassian.requests[-1].query["includeCounts"] == ["true"]
     assert "Laptop" in ok("assets", "schema", "types", "1")
+    assert atlassian.requests[-1].query["includeObjectCounts"] == ["true"]
 
 
 # ── Statuspage and administration ────────────────────────────────────────────
@@ -543,8 +679,8 @@ def test_administration(atlassian):
     base = "gateway/admin/v2/orgs/o1/directories"
     atlassian.answers |= {
         "GET gateway/admin/v1/orgs": {"data": [{"id": "o1", "attributes": {"name": "Acme"}}]},
-        f"GET {base}/-/users": {"data": [{"accountId": "u1", "name": "Bob"}]},
-        f"GET {base}/-/groups": {"data": [{"id": "g1", "name": "admins"}]},
+        f"POST {base}/-/users/search": {"data": [{"accountId": "u1", "name": "Bob"}]},
+        f"POST {base}/-/groups/search": {"data": [{"id": "g1", "name": "admins"}]},
         f"POST {base}/d1/users/u1/suspend": 204,
         f"POST {base}/d1/users/u1/restore": 204,
         f"POST {base}/d1/groups/g1/memberships": {},
@@ -554,8 +690,10 @@ def test_administration(atlassian):
     assert "Acme" in ok("admin", "org", "list")
     ok("config", "set", "org-id", "o1")
     assert "Bob" in ok("admin", "user", "list", "bob")
+    assert atlassian.requests[-1].body == {"searchTerm": "bob", "limit": 50}
     assert "admins" in ok("admin", "group", "list")
     assert "Bob" in ok("admin", "group", "members", "g1")
+    assert atlassian.requests[-1].body["groupIds"] == ["g1"]
     refused("admin", "user", "suspend", "u1", "--directory", "d1")
     ok("admin", "user", "suspend", "u1", "--directory", "d1", "--yes")
     ok("admin", "user", "restore", "u1", "--directory", "d1", "--yes")
@@ -600,6 +738,20 @@ def test_logging_in_to_products_with_their_own_key(signed_out):
     assert Config.load().keys == {}
 
 
+def test_status_knows_an_account_from_the_environment(atlassian):
+    atlassian.answers |= {
+        "GET site/rest/api/3/myself": {"accountId": "a", "displayName": "Ann"},
+        "GET bitbucket/user": {},
+        "GET trello/members/me": {},
+        "GET statuspage/pages": [],
+        "GET gateway/admin/v1/orgs": {"data": []},
+    }
+    out = ok("auth", "status", "--check")
+    assert "ann@example.com" in out
+    assert "is valid (Ann)" in out
+    assert "SCIM) has nothing to check a key with" in out
+
+
 def test_a_rejected_key_is_not_saved(signed_out):
     signed_out.answers["GET bitbucket/user"] = 401
     result, _ = run_cli("auth", "login", "--product", "bitbucket", "-e", "a@b.c",
@@ -611,6 +763,16 @@ def test_a_rejected_key_is_not_saved(signed_out):
 
 
 # ── every write can be previewed ─────────────────────────────────────────────
+
+
+def test_no_everyday_command_uses_what_atlassian_is_removing():
+    used = {
+        name
+        for file in Path(products.__file__).parent.glob("*.py")
+        for name in re.findall(r'"([a-z]+/[a-z0-9-]+/[a-z0-9-]+)"', file.read_text("utf-8"))
+    }
+    assert len(used) > 50
+    assert not [name for name in used if operations().find(name).deprecated]
 
 
 def test_every_everyday_command_that_writes_has_a_dry_run():

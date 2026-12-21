@@ -63,17 +63,29 @@ if TYPE_CHECKING:
 T = TypeVar("T")
 
 
-class SiteResolver:
-    """Hands the handlers their dependencies: the ports' adapters, else `cls()`.
+class Resolver:
+    """Hands the handlers their dependencies: what is `provided` for them, else `cls()`."""
+
+    def __init__(self, provided: dict[type, object]) -> None:
+        self.provided = provided
+
+    def resolve(self, cls: type[T], /) -> T:
+        """Return what is provided for `cls`, else a new `cls()`."""
+        if cls in self.provided:
+            return self.provided[cls]  # type: ignore[return-value]
+        return cls()
+
+
+class SiteResolver(Resolver):
+    """Provides the adapters of the ports for one Jira site.
 
     Copies go to `destination`'s site, or to `site` itself.
     """
 
     def __init__(self, site: Site, audit: AuditLog, destination: Site | None = None) -> None:
-        self.site = site
         there = destination or site
         store = JiraStore(site.client, site.url)
-        self.provided: dict[type, object] = {
+        provided: dict[type, object] = {
             IssueReader: JiraIssues(site.client, site.url),
             IssueSearch: JiraSearch(site.client),
             Catalog: JiraCatalog(site.client),
@@ -99,12 +111,7 @@ class SiteResolver:
             Dashboards: JiraDashboards(site.client),
             SiteLists: JiraSiteLists(site.client),
         }
-
-    def resolve(self, cls: type[T], /) -> T:
-        """Return what is provided for `cls`, else a new `cls()`."""
-        if cls in self.provided:
-            return self.provided[cls]  # type: ignore[return-value]
-        return cls()
+        super().__init__(provided)
 
 
 def build_bus(
@@ -140,23 +147,6 @@ def build_bus(
     return bus
 
 
-class ApiResolver:
-    """Hands the handlers what works in every product: REST operations, and the audit log."""
-
-    def __init__(self, atlassian: Atlassian, audit: AuditLog) -> None:
-        self.provided: dict[type, object] = {
-            RestApi: atlassian,
-            Operations: CatalogFiles(),
-            AuditLog: audit,
-        }
-
-    def resolve(self, cls: type[T], /) -> T:
-        """Return what is provided for `cls`, else a new `cls()`."""
-        if cls in self.provided:
-            return self.provided[cls]  # type: ignore[return-value]
-        return cls()
-
-
 def build_api_bus(
     atlassian: Atlassian, *, confirmer: Confirmer | None = None, assume_yes: bool = False
 ) -> Bus:
@@ -165,7 +155,7 @@ def build_api_bus(
     Its use cases are the ones over `RestApi` and `Operations`; Jira's own need a Jira site.
     """
     audit = AuditFile()
-    resolver = ApiResolver(atlassian, audit)
+    resolver = Resolver({RestApi: atlassian, Operations: CatalogFiles(), AuditLog: audit})
     mediator = Mediator(resolver=resolver)
     mediator.scan(commands, queries, events)
     bus = Bus(mediator, atlassian, audit, confirmer=confirmer, assume_yes=assume_yes)

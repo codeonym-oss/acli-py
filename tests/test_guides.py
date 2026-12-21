@@ -12,12 +12,13 @@ import typer.main
 from acli_py.domain.rest.products import BY_KEY
 from acli_py.presentation import guides
 from acli_py.presentation.cli import app
+from acli_py.presentation.cli.products.group import EVERYDAY
 from tests.conftest import run_cli
 
 if TYPE_CHECKING:
     from pathlib import Path
 
-ROOT = typer.main.get_command(app)
+ROOT: Any = typer.main.get_command(app)
 
 
 def ok(*args: str) -> str:
@@ -90,6 +91,24 @@ def test_every_command_in_a_guide_exists(topic: str, tmp_path, monkeypatch) -> N
         check(existing(line, tmp_path))
     for line in mentions_in(text):
         check(line, whole=False)
+
+
+@pytest.mark.parametrize("key", EVERYDAY)
+def test_a_products_guide_shows_every_everyday_command(key: str) -> None:
+    shown = [line.split() for line in commands_in(guides.read(key))]
+    for name in everyday(ROOT.commands[key]):
+        words = ["acli-py", key, *name.split()]
+        assert any(line[: len(words)] == words for line in shown), " ".join(words)
+
+
+def everyday(command: Any, path: str = "") -> list[str]:
+    """Return the hand-written commands under a product's group."""
+    found = []
+    for name, sub in command.commands.items():
+        if name in ("api", "tui", "shell"):
+            continue
+        found += everyday(sub, f"{path}{name} ") if hasattr(sub, "commands") else [path + name]
+    return found
 
 
 def test_the_guide_command_prints_plain_markdown_when_piped() -> None:

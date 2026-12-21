@@ -25,7 +25,7 @@ from acli_py.presentation.cli.common import (
     open_url,
     read_text,
 )
-from acli_py.presentation.cli.products.session import ApiSession, connect_api, show
+from acli_py.presentation.cli.products.session import ApiSession, connect_api, show, show_done
 
 repo_app = typer.Typer(help="Repositories.", no_args_is_help=True)
 pr_app = typer.Typer(help="Pull requests: open, review, merge.", no_args_is_help=True)
@@ -232,8 +232,7 @@ def _act(number: int, repo: str | None, operation: str, done: str, dry_run: bool
     session = connect_api(dry_run, yes=yes)
     values = {**repository(session, repo), "pull_request_id": number}
     view = session.run(f"bitbucket/pull-requests/{operation}", values, fields=fields)
-    if not view.answer.planned:
-        output.success(f"{done} pull request {number}")
+    show_done(view, f"{done} pull request {number}")
 
 
 @pr_app.command("approve")

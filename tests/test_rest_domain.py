@@ -10,6 +10,7 @@ from acli_py.domain.rest.call import CallError, assignments, build_call, fill
 from acli_py.domain.rest.operation import Body, Operation, Param
 from acli_py.domain.rest.products import PRODUCTS, product
 from acli_py.domain.rest.search import search
+from acli_py.infrastructure.jira.client import READ_ONLY_POSTS
 
 EDIT = Operation(
     "jira", "thing", "update-thing", "PUT", "{site}/things/{id}",
@@ -112,6 +113,11 @@ def test_the_next_page(data, query, accepts, following):
     assert next_page(data, query, frozenset(accepts)) == following
 
 
+def test_a_total_without_a_start_still_moves_on():
+    data = {"values": [1] * 50, "total": 170}
+    assert next_page(data, {"startAt": 50}, frozenset({"startAt"})) == {"startAt": 100}
+
+
 # ── the catalog ──────────────────────────────────────────────────────────────
 
 
@@ -129,6 +135,21 @@ def test_the_catalog_covers_every_product():
 def test_operations_that_write_through_a_get_are_known_to_write():
     writes = [o for o in operations().everything() if o.method == "GET" and not o.reads]
     assert {o.product for o in writes} == {"ops", "trello"}
+
+
+def test_jiras_own_client_agrees_on_what_reads():
+    posts = {o.path for o in operations().of("jira") if o.method == "POST" and o.reads}
+    assert set(READ_ONLY_POSTS) <= posts
+
+
+def test_only_creating_one_thing_goes_ahead():
+    adding = [o for o in operations().everything() if o.adds]
+    assert adding
+    for each in adding:
+        assert each.method == "POST"
+        assert not each.reads
+        assert "bulk" not in f"{each.name} {each.path} {each.summary}".lower(), each.id
+        assert "or-update" not in each.name, each.id
 
 
 def test_no_delete_is_taken_for_a_read():

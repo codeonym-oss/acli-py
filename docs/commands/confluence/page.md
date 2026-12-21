@@ -83,8 +83,9 @@ git log --oneline | acli-py confluence page create -s DOCS -t Changes --body -
 
 Change a page's text, title or place; the version is taken care of.
 
---append keeps what is there untouched, macros and all. --editor and a new --body replace
-the whole text: a page holding macros or layouts that Markdown can't say loses them.
+--append keeps what is there untouched, macros and all; with --editor, you write what is
+added. Otherwise --editor and a new --body replace the whole text: a page holding macros or
+layouts that Markdown can't say loses them, unless you edit its own format with --storage.
 
 ```text
 acli-py confluence page edit PAGE [OPTIONS]
@@ -104,7 +105,7 @@ acli-py confluence page edit "Old name" -s DOCS --title "New name"
 | `-b`, `--body` `TEXT` |  | The text, in Markdown ('-' for stdin). |
 | `-f`, `--body-file` `PATH` |  | Read the text from a Markdown file. |
 | `--append` |  | Add the text at the end instead of replacing. |
-| `-e`, `--editor` |  | Edit the text in $EDITOR, as Markdown. |
+| `-e`, `--editor` |  | Edit the text in $EDITOR. |
 | `--parent` `TEXT` |  | Move it under this page (id or URL). |
 | `-m`, `--message` `TEXT` |  | What changed, for the page's history. |
 | `--storage` |  | The text is Confluence storage format (XHTML), not Markdown. |
@@ -132,7 +133,7 @@ acli-py confluence page delete PAGE [OPTIONS]
 
 ## `acli-py confluence page children`
 
-List the pages right under a page.
+List what is right under a page: pages, folders, whiteboards….
 
 ```text
 acli-py confluence page children PAGE [OPTIONS]

@@ -336,20 +336,24 @@ def pick_account(config: Config) -> Account:
     return config.account
 
 
+def account_token(account: Account) -> str:
+    """Return the account's saved API token, or fail saying how to save one."""
+    if token := token_of(account):
+        return token
+    raise fail(
+        f"No API token saved for {escape(account.name)}. Run [bold]acli-py auth login[/] again."
+    )
+
+
 def connect(dry_run: bool = False, account_name: str | None = None) -> Session:
     """Open a client for the active account (or the one named), closed when the command ends."""
     config = Config.load()
     account = (
         find_account(config, account_name, "--to-site") if account_name else pick_account(config)
     )
-    token = token_of(account)
-    if not token:
-        raise fail(
-            f"No API token saved for {escape(account.name)}. Run [bold]acli-py auth login[/] again."
-        )
     site = open_site(
         account,
-        token,
+        account_token(account),
         dry_run=dry_run or state.dry_run or env_flag("ACLI_PY_DRY_RUN"),
         on_response=trace_response if state.debug else None,
         on_plan=output.show_plan,

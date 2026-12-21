@@ -5,8 +5,6 @@ as arguments, and the same options across commands. The table below was checked 
 **acli 1.3.39-stable**, command by command and flag by flag; a test keeps every `acli-py` command in
 it real.
 
-`acli-py jira workitem …` also works, as a hidden alias of `acli-py jira issue …`.
-
 ## Work items
 
 | acli | acli-py |

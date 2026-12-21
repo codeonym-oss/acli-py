@@ -15,6 +15,7 @@ from requests.auth import AuthBase, HTTPBasicAuth
 
 from acli_py.domain.rest.answers import Answer
 from acli_py.domain.rest.call import HOLE, Call, CallError, fill
+from acli_py.domain.rest.operation import option_name
 from acli_py.domain.rest.products import Product, SignIn, product
 from acli_py.infrastructure.http import HttpClient, HttpError
 
@@ -160,7 +161,7 @@ class Atlassian:
                 path[name] = self._assets_workspace(of)
             elif setting:
                 raise CallError(
-                    f"{name} is missing: pass --{setting_option(name)}, "
+                    f"{name} is missing: pass --{option_name(name)}, "
                     f"or set a default with `acli-py config set {setting} VALUE`"
                 )
             else:
@@ -187,7 +188,7 @@ class Atlassian:
         return self._found["assets"]
 
     def send(self, call: Call, save_to: Path | None = None) -> Answer:
-        """Send the call and return its answer; the files it names are opened and streamed."""
+        """Send the call with the files it names, and return its answer."""
         operation = call.operation
         of = product(operation.product)
         server, _, path = operation.url.removeprefix("{").partition("}")
@@ -199,15 +200,15 @@ class Atlassian:
             "headers": {"Accept": "application/json, */*;q=0.5", **call.headers},
             "stream": save_to is not None,
         }
-        opened = {name: Path(at).open("rb") for name, at in call.files.items()}  # noqa: SIM115
+        opened = [(name, Path(at).open("rb")) for name, at in call.files]  # noqa: SIM115
         try:
-            if "" in opened:  # the file is the whole body
-                kind = mimetypes.guess_type(call.files[""])[0] or "application/octet-stream"
-                options["content"] = b"" if self.dry_run else opened[""].read()
+            if opened and not opened[0][0]:  # the file is the whole body
+                kind = mimetypes.guess_type(call.files[0][1])[0] or "application/octet-stream"
+                options["content"] = b"" if self.dry_run else opened[0][1].read()
                 options["headers"]["Content-Type"] = kind
                 options["headers"]["X-Atlassian-Token"] = "no-check"
             elif opened or (operation.body and operation.body.is_form):
-                options["files"] = {n: (Path(f.name).name, f) for n, f in opened.items()} or None
+                options["files"] = [(n, (Path(f.name).name, f)) for n, f in opened] or None
                 options["form"] = dict(call.form)
                 options["headers"]["X-Atlassian-Token"] = "no-check"
             elif call.body is not None:
@@ -216,7 +217,7 @@ class Atlassian:
                     options["headers"]["Content-Type"] = operation.body.type
             response = client.send(operation.method, fill(path, call.path), **options)
         finally:
-            for handle in opened.values():
+            for _, handle in opened:
                 handle.close()
         if response is None:
             return Answer(planned=True)
@@ -226,11 +227,6 @@ class Atlassian:
                     target.write(chunk)
             return Answer(saved_to=str(save_to))
         return _answer(response)
-
-
-def setting_option(name: str) -> str:
-    """Return a path parameter as the option that gives it: orgId → org-id."""
-    return "".join(f"-{c.lower()}" if c.isupper() else c for c in name).replace("_", "-")
 
 
 def _json(response: requests.Response | None) -> dict[str, Any]:

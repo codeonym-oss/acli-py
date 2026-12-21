@@ -29,7 +29,7 @@ from acli_py.presentation.cli.common import (
     open_url,
     read_text,
 )
-from acli_py.presentation.cli.products.session import ApiSession, connect_api, show
+from acli_py.presentation.cli.products.session import ApiSession, connect_api, show, show_done
 
 page_app = typer.Typer(help="Read, write and organise pages.", no_args_is_help=True)
 blog_app = typer.Typer(help="Read and write blog posts.", no_args_is_help=True)
@@ -96,6 +96,15 @@ def markdown_of(content: Any) -> str:
     """Return a page's, post's or comment's body as Markdown."""
     value = dig(content, "body.atlas_doc_format.value")
     return adf.to_text(json.loads(value)) if value else ""
+
+
+def storage_of(session: ApiSession, page: str) -> str:
+    """Return a page's text in Confluence's own storage format."""
+    values = {"id": page, "body-format": "storage"}
+    return str(
+        dig(session.read("confluence/page/get-page-by-id", values).to_json(), "body.storage.value")
+        or ""
+    )
 
 
 def web_url(session: ApiSession, content: dict[str, Any]) -> str:
@@ -237,7 +246,7 @@ def page_edit(
         bool, typer.Option("--append", help="Add the text at the end instead of replacing.")
     ] = False,
     editor: Annotated[
-        bool, typer.Option("--editor", "-e", help="Edit the text in $EDITOR, as Markdown.")
+        bool, typer.Option("--editor", "-e", help="Edit the text in $EDITOR.")
     ] = False,
     parent: Annotated[
         str | None, typer.Option("--parent", help="Move it under this page (id or URL).")
@@ -252,28 +261,31 @@ def page_edit(
 ) -> None:
     """Change a page's text, title or place; the version is taken care of.
 
-    --append keeps what is there untouched, macros and all. --editor and a new --body replace
-    the whole text: a page holding macros or layouts that Markdown can't say loses them.
+    --append keeps what is there untouched, macros and all; with --editor, you write what is
+    added. Otherwise --editor and a new --body replace the whole text: a page holding macros or
+    layouts that Markdown can't say loses them, unless you edit its own format with --storage.
 
     [dim]acli-py confluence page edit 12345 --body-file notes.md -m "New release"
     acli-py confluence page edit 12345 --append --body "- one more thing"
     acli-py confluence page edit "Old name" -s DOCS --title "New name"[/]
     """
+    if append and storage:
+        raise fail("--append adds Markdown: it can't go with --storage.")
     session = connect_api(dry_run, yes=yes)
     number = page_id(session, page, space)
     values = {"id": number, "body-format": "atlas_doc_format"}
     now = session.read("confluence/page/get-page-by-id", values).to_json()
     text = read_text(body, body_file)
     if editor:
-        text = edit_text(markdown_of(now) if text is None else text, config=session.config)
+        if text is None and not append:
+            text = storage_of(session, number) if storage else markdown_of(now)
+        text = edit_text(text or "", ".xml" if storage else ".md", session.config)
     if text is None and title is None and parent is None:
         raise fail("Nothing to change: pass --title, --body, --body-file, --editor or --parent.")
     # What isn't being replaced goes back exactly as it came.
     kept = dig(now, "body.atlas_doc_format.value") or json.dumps(adf.to_adf(""))
     new_body = {"representation": "atlas_doc_format", "value": kept}
     if text is not None and append:
-        if storage:
-            raise fail("--append adds Markdown: it can't go with --storage.")
         document = json.loads(kept)
         document["content"] = [*document.get("content", []), *adf.to_adf(text)["content"]]
         new_body["value"] = json.dumps(document)
@@ -322,13 +334,13 @@ def page_children(
     as_json: JsonOpt = False,
     out: OutputOpt = None,
 ) -> None:
-    """List the pages right under a page."""
+    """List what is right under a page: pages, folders, whiteboards…."""
     session = connect_api()
     values = {"id": page_id(session, page, space)}
     view = session.read(
-        "confluence/children/get-child-pages", values, limit=limit, all_pages=all_pages
+        "confluence/children/get-page-direct-children", values, limit=limit, all_pages=all_pages
     )
-    show(view, fmt(as_json, chosen=out), ("id", "title", "status"))
+    show(view, fmt(as_json, chosen=out), ("id", "title", "type", "status"))
 
 
 # ── blog posts ───────────────────────────────────────────────────────────────
@@ -559,8 +571,7 @@ def label_add(
     number = page_id(session, page, space)
     made = [{"prefix": "global", "name": name} for name in labels]
     view = session.run("confluence/content-labels/add-labels-to-content", {"id": number}, body=made)
-    if not view.answer.planned:
-        output.success(f"Labelled {number}: {escape(', '.join(labels))}")
+    show_done(view, f"Labelled {number}: {escape(', '.join(labels))}")
 
 
 @label_app.command("remove")
@@ -611,10 +622,9 @@ def attachment_upload(
     for file in files:
         view = session.run(
             "confluence/content-attachments/create-or-update-attachments", {"id": number},
-            fields={"minorEdit": "true", "comment": comment}, files={"file": str(file)},
+            fields={"minorEdit": "true", "comment": comment}, files=[("file", str(file))],
         )  # fmt: skip
-        if not view.answer.planned:
-            output.success(f"Uploaded {escape(file.name)}")
+        show_done(view, f"Uploaded {escape(file.name)}")
 
 
 @attachment_app.command("download")
