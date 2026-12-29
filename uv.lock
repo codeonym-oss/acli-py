@@ -1002,11 +1002,11 @@ wheels = [
 
 [[package]]
 name = "mediary"
-version = "0.4.0"
+version = "0.5.0"
 source = { registry = "https://pypi.org/simple" }
-sdist = { url = "https://files.pythonhosted.org/packages/ce/63/0d33ce69abdb38a13beb33c5f6467b969ea944e486e9a365379c70291bd5/mediary-0.4.0.tar.gz", hash = "sha256:eb9314b0540cb5d756b6329e9f131d984a037eb65efcb5a21c178f807220c2d1", size = 41595, upload-time = "2026-09-30T16:13:04.485Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/bf/20/96db6ca0ab938d18dbb2c5b5d1ade75d23184cf844b025bc985995d4d28c/mediary-0.5.0.tar.gz", hash = "sha256:f778c1f54600886ef2e33f0488164505bb9de2b221699c1ba8436bae722fbe7a", size = 45643, upload-time = "2026-12-21T23:12:13.81Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/4b/02/036c83ca6a52a708dd37a5718227a8b3123da83443b84120eaf32f61fa35/mediary-0.4.0-py3-none-any.whl", hash = "sha256:91b135ed01915cb118c8302f0910c73e864ef9583105ef46dd3affc2d7419071", size = 52199, upload-time = "2026-09-30T16:13:03.256Z" },
+    { url = "https://files.pythonhosted.org/packages/32/28/dec415fdfa3a3525c5c82d0089c7325859eb6bf03fda2956563de6642a1b/mediary-0.5.0-py3-none-any.whl", hash = "sha256:0abf24745ebad230179135c8257ee1d3c95f20c51bf22f42cd7c9a1c9350358e", size = 56618, upload-time = "2026-12-21T23:12:12.383Z" },
 ]
 
 [[package]]
